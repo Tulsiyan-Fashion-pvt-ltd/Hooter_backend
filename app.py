@@ -91,8 +91,8 @@ async def sql_connection_startup():
         RedisSettings(host=os.environ.get('HOOTER_REDIS_HOST'), port=os.environ.get('HOOTER_REDIS_PORT'), password=os.environ.get('HOOTER_REDIS_PASSWORD'))
     )
 
-    app.mongo = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
-    app.mongo = SimpleNamespace(client=app.mongo, db=app.mongo.get_default_database())
+    mongo_client = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
+    app.mongo = SimpleNamespace(client=mongo_client, db=mongo_client.get_default_database(), close=mongo_client.close)
 
     
 

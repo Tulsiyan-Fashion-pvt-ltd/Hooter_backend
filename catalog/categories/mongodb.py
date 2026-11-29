@@ -22,6 +22,7 @@ class Write:
 
 class Fetch:
     def __init__(self, ctx: dict | None = None):
+        print("context: ", ctx['mongo'])
         self.mongo = ctx['mongo'] if ctx is not None else current_app.mongo
 
     async def category_name(self, type_id: str) -> dict[str, str]:

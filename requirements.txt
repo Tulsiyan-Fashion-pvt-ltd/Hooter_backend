@@ -73,7 +73,6 @@ pytz==2026.3.post1
 PyYAML==6.0.3
 Quart==0.20.0
 quart-cors==0.8.0
-quart-mongo==0.1.2
 quart-rate-limiter==0.12.1
 redis==5.3.1
 referencing==0.37.0

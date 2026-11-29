@@ -22,58 +22,46 @@ class Write:
 
         """
         mongo = self.mongo
-        async with await mongo.cx.start_session() as connection:
-          async with connection.start_transaction():
-            try:
-                await mongo.db.product_attributes.insert_one(catalog)
-                return {"error": None}
-            except Exception as e:
-                connection.abort_transaction()
-                print(e)
-                return {"error": str(e)}
+        try:
+            await mongo.db.product_attributes.insert_one(catalog)
+            return {"error": None}
+        except Exception as e:
+            print(e)
+            return {"error": str(e)}
             
 
     # function to add the catalog into the mongodb server
     async def bulk_product(self, products: list[dict[str, str| int| list| None]]) -> dict:
         mongo = self.mongo
-        async with await mongo.cx.start_session() as connection:
-          async with connection.start_transaction():
-            try:
-                await mongo.db.product_attributes.insert_many(products)
-                return {"error": None}
-            except Exception as e:
-                connection.abort_transaction()
-                print(e)
-                return {"error": str(e)}
+        try:
+            await mongo.db.product_attributes.insert_many(products)
+            return {"error": None}
+        except Exception as e:
+            print(e)
+            return {"error": str(e)}
             
             
     async def update_catalog(self, usku_id, category_attributes: dict) -> str| dict:
         mongo = self.mongo
-        async with await mongo.cx.start_session() as connection:
-            async with connection.start_transaction():
-                try:
-                    await mongo.db.product_attributes.update_one({"usku_id": usku_id},{
-                            "$set": category_attributes
-                        })
-                    return "ok"
-                except Exception as e:
-                    connection.abort_transaction()
-                    print(e)
-                    return {"error": str(e)}
+        try:
+            await mongo.db.product_attributes.update_one({"usku_id": usku_id},{
+                    "$set": category_attributes
+                })
+            return "ok"
+        except Exception as e:
+            print(e)
+            return {"error": str(e)}
 
 
                 
     async def delete_catalog(self, usku_id: str):
         mongo = self.mongo
-        async with await mongo.cx.start_session() as connection:
-            async with connection.start_transaction():
-                try:
-                    await mongo.db.product_attributes.delete_one({"usku_id": usku_id})
-                    return "ok"
-                except Exception as e:
-                    connection.abort_transaction()
-                    print(e)
-                    return {"error": str(e)}
+        try:
+            await mongo.db.product_attributes.delete_one({"usku_id": usku_id})
+            return "ok"
+        except Exception as e:
+            print(e)
+            return {"error": str(e)}
 
 
 

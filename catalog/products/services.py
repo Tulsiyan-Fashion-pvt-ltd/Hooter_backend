@@ -60,7 +60,7 @@ async def create_product(brand_id, listing_attributes: dict, category_attributes
         return {"error": "invalid request", "message": "type id is incorrect"}, 400
     
     usku_id = create_usku()
-    brand_name = await brand_sql.Fetch().brand_name_by_id(brand_id)
+    brand_name = await brand_sql.Fetch(ctx).brand_name_by_id(brand_id)
 
     '''ADDING THE THE DATA IN THE DB AFTER FORMATTING IT'''
     sql_attributes_value = {

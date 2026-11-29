@@ -30,14 +30,13 @@ async def next_level_categories(id: str) -> list:
 
 
 
-@alru_cache(maxsize=128, ttl=900)
-async def get_product_attributes(category_id: str, vertical: int| None = None, ctx: dict| None = None):
+
+async def get_product_attributes(category_id: str, ctx: dict| None = None):
     """Get the object of product attributes including `listing_attributes`, `category_attributes`
     and `image_attributes`. 
 
     Parameters:
         - category_id (str) -> taxonomy category id
-        - vertical (int) -> level0 vertical index number
         - ctx (dict) optional -> context for the application
     Returns:
         On success:

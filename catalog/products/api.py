@@ -115,7 +115,7 @@ async def upload_bulk_catalog():
         xlsx_sheet.seek(0)
         sheet_data = xlsx_sheet.stream.read()
 
-        await current_app.arq.enqueue_job('upload_xlsx', sheet_data, type_id, _job_id=job_id)
+        await current_app.arq.enqueue_job('upload_xlsx', sheet_data, type_id, session.get('brand'),_job_id=job_id)
 
         return jsonify({"status": "successful", "message": "XLSX sheet receieved to upload the products", 
                         "sse_url": url_for("catalog.products.product_sse.xlsx_upload_stream", job_id=job_id)}), 200

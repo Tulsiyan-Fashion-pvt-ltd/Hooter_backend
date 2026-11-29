@@ -30,6 +30,7 @@ from dotenv import load_dotenv
 import asyncmy
 import asyncio
 from pymongo import AsyncMongoClient
+from types import SimpleNamespace
 
 load_dotenv()
 
@@ -67,13 +68,8 @@ async def startup(ctx):
     '''setting up mongodb client'''
     try:
         print('testing')
-        ctx["mongo"] = AsyncMongoClient(
-            host=os.environ["MONGO_HOST"],
-            port=int(os.environ["MONGO_PORT"]),
-            username=os.environ["MONGO_USER"],
-            password=os.environ["MONGO_PASSWORD"],
-            authSource="admin",
-        )
+        mongo_client = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
+        ctx['mongo'] = SimpleNamespace(db=mongo_client.get_default_database(), close=mongo_client.close)
     except Exception as e:
         print(e)
         raise Exception('Mongo db connection failed')
