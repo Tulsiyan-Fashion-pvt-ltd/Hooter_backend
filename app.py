@@ -1,4 +1,4 @@
-from quart import Quart, request
+from quart import Quart
 from quart_cors import cors
 from pages import page # importing the page blueprint for the page routes
 import os
@@ -10,15 +10,13 @@ from platforms.routes import platforms
 from dotenv import load_dotenv
 import asyncmy
 from datetime import timedelta
-from quart_mongo import Mongo
+from pymongo import AsyncMongoClient
 import asyncio
-import aiofiles
-import json
 from swagger_ui import api_doc
 from security_extensions import limiter, security
 from arq.connections import RedisSettings
 from arq import create_pool
-
+from types import SimpleNamespace
 
 
 load_dotenv()  # Load environment variables from .env file
@@ -53,9 +51,6 @@ app.config['MYSQL_PASSWORD'] = os.environ.get('HOOTER_DB_PASSWORD')
 app.config['MYSQL_DB'] = os.environ.get('HOOTER_DB')
 app.config['MYSQL_PORT'] = int(os.environ.get('HOOTER_DB_PORT', '3306'))
 
-'''Mongo DB config'''
-app.config['MONGO_URI'] = os.environ.get('MONGO_ROUTE')
-app.mongo = Mongo(app)
 
 '''Registering blueprints'''
 app.register_blueprint(security)
@@ -92,42 +87,24 @@ async def sql_connection_startup():
             print(e)
             await asyncio.sleep(2)
 
-
-# ARQ CONNECTION
-# Import arq from current_app in blueprints and enqueue jobs
-@app.before_serving
-async def create_arq_pool():
     app.arq = await create_pool(
         RedisSettings(host=os.environ.get('HOOTER_REDIS_HOST'), port=os.environ.get('HOOTER_REDIS_PORT'), password=os.environ.get('HOOTER_REDIS_PASSWORD'))
     )
+
+    app.mongo = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
+    app.mongo = SimpleNamespace(client=app.mongo, db=app.mongo.get_default_database())
+
+    
 
 
 @app.after_serving
 async def sql_connection_shutdown():
     app.pool.close()
     await app.pool.wait_closed()
-
-
-@app.after_serving
-async def close_arq_pool():
     await app.arq.aclose()
+    await app.mongo.close()
 
 
-
-app.taxonomy = []
-'''INITIALIZING THE TAXONOMY VARIABLE'''
-
-@app.before_serving
-async def list_taxonomy():
-    app.taxonomy
-    async with aiofiles.open('shopify_taxonomy.json', mode='r') as f:
-        contents = await f.read()
-        app.taxonomy = json.loads(contents)
-        app.taxonomy = app.taxonomy.get('verticals')
-
-    print("*********************************", flush=True)
-    print("shopify taxonomy loaded", flush=True)
-    print("*********************************", flush=True)
 
 
 if __name__ == "__main__":

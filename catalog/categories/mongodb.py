@@ -1,5 +1,6 @@
 from quart import current_app
 from traceback import print_exc
+from typing import Literal
 
 
 class Write:
@@ -12,7 +13,7 @@ class Write:
         After reading from the file the data gets stored in the db.
         """
         try:
-            doc = await self.mongo.db.product_info_schema.insert_one({"type_id": id, "name": name, "attributes": attributes})
+            doc = await self.mongo.db.product_attribute_schema.insert_one({"type_id": id, "name": name, "attributes": attributes})
             return {"error": None, "status": "ok"}
         except Exception as e:
             print(f"error encountered while writing the category attributes\n{e}")
@@ -30,16 +31,16 @@ class Fetch:
                 category id from shopify taxonomy
         
         Returns:
-            On success:
+            On failure:
                 dict[str, str]:
                     "error": "invalid type id"
 
-            On failure:
+            On success:
                 dict[str, str]:
                     "name": `str`
         '''
         try:
-            doc = await self.mongo.db.product_info_schema.find_one({"type_id": type_id}, {"_id": 1, "name": 1})
+            doc = await self.mongo.db.product_attribute_schema.find_one({"type_id": type_id}, {"_id": 1, "name": 1})
             return {"error": "invalid type id"} if not doc else doc
         except Exception as e:
             print(e)
@@ -53,7 +54,7 @@ class Fetch:
         Returns {"attributes": []}
         """
         try: 
-                doc = await self.mongo.db.product_info_schema.find_one({"type_id": type_id}, {"_id": 0, "type_id": 0})  
+                doc = await self.mongo.db.product_attribute_schema.find_one({"type_id": type_id}, {"_id": 0, "type_id": 0})  
 
                 if not doc:
                     return {"error": "Not found"}
@@ -97,7 +98,28 @@ class Fetch:
             print(e)
             return {"error": str(e)}
         
-          
+
+    async def top_level_categories(self) -> dict[Literal['status', 'value', 'error'], any]:
+        '''Returns list of top level category objects in value'''
+        try:
+            doc = self.mongo.db.product_categories.find({'level': 0}, {"_id": 0, "children": 0, "level": 0})
+            doc = await doc.to_list()
+            return {'status': 'ok', 'value': doc if doc else []}
+        except Exception as e:
+            return {'status': 'failed', 'error': str(e)}
+
+
+    async def next_level_categories(self, id) -> dict[Literal['status', 'value', 'error'], any]:
+        '''Returns list of children category dict for the given type_id'''
+        try:
+            doc = await self.mongo.db.product_categories.find_one({'id': id}, {"_id": 0, "children": 1})
+            
+            print(doc)
+            return {'status': 'ok', 'value': doc.get('children') if doc else []}
+        except Exception as e:
+            return {'status': 'failed', 'error': str(e)}
+
+
     
 
     # fetch all the attributes of the product or stock
@@ -110,13 +132,15 @@ class Fetch:
             """
             Listing specific attributes
             """
-            def __init__(self, type_id: str):
+            def __init__(self, type_id: str, ctx: dict | None = None):
                 self.type_id = type_id
+                self.mongo = ctx['mongo'] if ctx is not None else current_app.mongo
+                self.ctx = ctx
 
         
             # fetch only mandatory schema keys of any niche
-            async def mandatory(self, ctx: dict | None = None):
-                doc = await Fetch(ctx).category_schema(self.type_id)
+            async def mandatory(self):
+                doc = await Fetch(self.ctx).category_schema(self.type_id)
                 if not doc:
                   return None
 
@@ -127,8 +151,8 @@ class Fetch:
 
             # to fetch all the attribute schema any niche id
             #there is no point of checking all the fields since category fields an be many there is no way to cross check what data fields are getting stored
-            async def all(self, ctx: dict | None = None):
-                doc = await Fetch(ctx).category_schema(self.type_id)                               
+            async def all(self):
+                doc = await Fetch(self.ctx).category_schema(self.type_id)                               
                 if not doc:
                   return None
                
@@ -141,9 +165,15 @@ class Fetch:
             """
             Catalog specific attribute
             """
-            async def mandatory(ctx: dict | None = None):
+            def __init__(self, type_id: str, ctx: dict | None = None):
+                self.type_id = type_id
+                self.mongo = ctx['mongo'] if ctx is not None else current_app.mongo
+                self.ctx = ctx
+
+
+            async def mandatory(self):
                 """fetch only mandatory attribute keys for catalog listing"""
-                doc = await Fetch(ctx).listing_schema()
+                doc = await Fetch(self.ctx).listing_schema()
                 if not doc:
                   return None
                 
@@ -152,9 +182,9 @@ class Fetch:
                 return universal_mandatory_keys
             
 
-            async def all(ctx: dict | None = None):
+            async def all(self):
                 """to fetch all the attribute schema for catalog listing"""
-                doc = await Fetch(ctx).listing_schema()
+                doc = await Fetch(self.ctx).listing_schema()
                 if not doc:
                   return None
                 
@@ -167,17 +197,19 @@ class Fetch:
             """
             Image specific attribute
             """
-            def __init__(self, type_id: str):
+            def __init__(self, type_id: str, ctx: dict | None = None):
                 self.type_id = type_id
+                self.mongo = ctx['mongo'] if ctx is not None else current_app.mongo
+                self.ctx = ctx
 
 
-            async def mandatory(self, ctx: dict | None = None):
+            async def mandatory(self):
                 """fetch only mandatory attribute keys for images"""
-                doc = await Fetch(ctx).image_schema(self.type_id)
+                doc = await Fetch(self.ctx).image_schema(self.type_id)
                 
 
                 if doc.get('error'):
-                   doc = await Fetch(ctx).image_schema("default")
+                   doc = await Fetch(self.ctx).image_schema("default")
                 
                 attributes = doc.get("attributes")
                 

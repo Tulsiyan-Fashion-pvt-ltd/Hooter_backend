@@ -78,6 +78,11 @@ async def upload_single_catalog():
         return {'status': 'failed', 'message': 'Could not upload the product', 'error': str(e)}, 500
 
 
+@products.get('/test')
+async def test():
+    await current_app.arq.enqueue_job('test')
+    return 'ok'
+
 
 @products.post('/bulk')
 @validate_csrf
@@ -110,12 +115,8 @@ async def upload_bulk_catalog():
         xlsx_sheet.seek(0)
         sheet_data = xlsx_sheet.stream.read()
 
-        upload_task = asyncio.create_task(services.upload_xlsx(sheet_data, type_id, job_id=job_id), name=job_id)
-        upload_task.job_id = job_id
+        await current_app.arq.enqueue_job('upload_xlsx', sheet_data, type_id, _job_id=job_id)
 
-        services.tasks[job_id] = {"status": "pending", "event": asyncio.Event(), "task": upload_task}
-
-        upload_task.add_done_callback(services.on_task_complete)
         return jsonify({"status": "successful", "message": "XLSX sheet receieved to upload the products", 
                         "sse_url": url_for("catalog.products.product_sse.xlsx_upload_stream", job_id=job_id)}), 200
 

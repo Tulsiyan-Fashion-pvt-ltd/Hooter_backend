@@ -9,43 +9,30 @@ categories = Blueprint("categories", __name__, url_prefix = "/categories")
 @login_required
 @brand_required
 async def list_top_level_categories():
-    categories = await services.top_level_attributes()
-    return jsonify({"level0": categories})
+    categories = await services.top_level_categories()
+    return jsonify(categories[0]), categories[1]
 
 
 @categories.get("/next/<path:id>")
 @login_required
 @brand_required
 async def sub_categories(id):
-    vertical = request.args.get("vertical", type=int)
-
-    """CHECKING THE REQUIREMENTS"""
-    if None in (vertical, id):
-        return jsonify({"status": "failed", "message": "vertical(index) and category id is not provided"}), 400
-
-    attributes = await services.next_level_attributes(id, vertical)
+    categories = await services.next_level_categories(id)
     
-    return jsonify({"next": attributes}), 200
+    return jsonify(categories[0]), categories[1]
 
 
 
-@categories.get('/attributes/<path:id>')
+@categories.get('/attributes/<path:type_id>')
 @login_required
 @brand_required
-async def get_attribute_fields(id):
+async def get_attribute_fields(type_id):
     """
     RETURNS THE PRODUCT ATTRIBUTE
     some data are category specific soo for the front end to show them, it has to fetch it first
     this route will provide the data fields which for category specific attributes
     """
-    category_id = id
-    vertical = request.args.get("vertical", type=int)
-    # print(category_id)
-    #sanitising the arguments
-    if category_id is None:
-        return jsonify({'status': "invalid argument", "message": "no niche field available, it should be ?type-id=<id>"}), 400
-
-    result = await services.get_product_attributes(category_id, vertical)
+    result = await services.get_product_attributes(type_id)
     return jsonify(result[0]), result[1]
 
 

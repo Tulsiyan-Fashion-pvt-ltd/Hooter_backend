@@ -24,11 +24,12 @@ USAGE:
 
 
 from arq.connections import RedisSettings
+from arq import create_pool
 import os
 from dotenv import load_dotenv
 import asyncmy
 import asyncio
-from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import AsyncMongoClient
 
 load_dotenv()
 
@@ -40,6 +41,7 @@ REDIS_SETTINGS = RedisSettings(
 
 
 async def startup(ctx):
+    '''setting up sql connection pool'''
     connection = False
     count = 0
     while connection == False and count <= 20:
@@ -62,11 +64,23 @@ async def startup(ctx):
             print(e)
             await asyncio.sleep(2)
 
+    '''setting up mongodb client'''
     try:
-        ctx['mongo'] = AsyncIOMotorClient(os.environ.get('MONGO_ROUTE'))
+        print('testing')
+        ctx["mongo"] = AsyncMongoClient(
+            host=os.environ["MONGO_HOST"],
+            port=int(os.environ["MONGO_PORT"]),
+            username=os.environ["MONGO_USER"],
+            password=os.environ["MONGO_PASSWORD"],
+            authSource="admin",
+        )
     except Exception as e:
         print(e)
         raise Exception('Mongo db connection failed')
+
+    '''setting redis client'''
+    ctx['redis'] = await create_pool(REDIS_SETTINGS)
+
 
 
 async def shutdown(ctx):
@@ -81,15 +95,16 @@ async def shutdown(ctx):
 from catalog.products.tasks import upload_xlsx
 
 
-
-
-
-
-
+async def test(ctx):
+    print("route", f"mongodb://{os.environ.get('MONGO_USER')}:{os.environ.get('MONGO_PASSWORD')}@{os.environ.get('MONGO_HOST')}:{os.environ.get('MONGO_PORT')}/{os.environ.get('MONGO_DB')}?authSource=admin")
+    return ctx['mongo']
 
 class WorkerSettings:
-    functions = [upload_xlsx]
+    functions = [upload_xlsx, test]
     redis_settings = REDIS_SETTINGS
+    on_startup = startup
+    on_shutdown = shutdown
+
 
 if __name__ == "__main__":
     print(os.environ.get('HOOTER_REDIS_PORT'))
