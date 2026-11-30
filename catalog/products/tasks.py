@@ -36,7 +36,6 @@ async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) ->
     """
     try:
         '''CHECKING ANY CORRUPTION IN HEADER VALUES'''
-        print('job_id ', ctx['job_id'])
         all_listing_attributes, listing_mandatory_keys, category_mandatory_keys, product_attribute_schema = await asyncio.gather(categorie_ssql.Fetch.Attributes.Catalog(category_id, ctx).all(),
                                                                                                 categorie_ssql.Fetch.Attributes.Catalog(category_id, ctx).mandatory(),
                                                                                                 categorie_ssql.Fetch.Attributes.Category(category_id, ctx).mandatory(),
