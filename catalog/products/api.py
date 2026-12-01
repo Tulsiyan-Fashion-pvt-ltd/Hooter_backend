@@ -14,8 +14,11 @@ from .sse import product_sse
 from .authorize import product_api_access_required, product_access_required
 from security_extensions import validate_csrf
 from . import models
-# from .tasks import test
+from os import getenv
+from dotenv import load_dotenv
+from arq.jobs import JobStatus, Job
 
+load_dotenv()
 
 products = Blueprint("products", __name__, url_prefix = "/products")
 products.register_blueprint(product_sse)
@@ -118,7 +121,7 @@ async def upload_bulk_catalog():
         await current_app.arq.enqueue_job('upload_xlsx', sheet_data, type_id, session.get('brand'),_job_id=job_id)
 
         return jsonify({"status": "successful", "message": "XLSX sheet receieved to upload the products", 
-                        "sse_url": url_for("catalog.products.product_sse.xlsx_upload_stream", job_id=job_id)}), 200
+                        "sse_url": getenv('APP_DOMAIN') + url_for("catalog.products.product_sse.xlsx_upload_stream", job_id=job_id)}), 200
 
     except Exception as e:
         print(e)
@@ -135,25 +138,16 @@ async def send_error_sheet(job_id):
     """
     Downloads the xlsx error sheet for the given job id
     """
-    if job_id not in services.tasks:
-        return abort(404)
+    if not await current_app.arq.exists(f"error_excel_sheet:{job_id}"):
+        return jsonify({'status': 'failed', 'message': 'No error sheet available'}), 422
 
-    if services.tasks.get(job_id).get("status") != "completed":
-        return jsonify({"status": "pending", "message": "job has not finished yet"}), 202
 
-    returned_result = services.tasks.get(job_id).get("task").result()
-    if returned_result.get("code") == 200:
-        return abort(404)
-    
-    elif returned_result.get("code") == 202:
-        '''READ THE SHEET AND SEND IN BYTES'''
-        returned_result.get("sheet").seek(0)
-        sheet = returned_result.get("sheet").read()
-        services.tasks.pop(job_id)
-        return Response(sheet, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    error_sheet = await current_app.arq.get(f'error_excel_sheet:{job_id}')    
+    if error_sheet:
+        return Response(error_sheet, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": "attachment; filename=error_sheet.xlsx"})
     else:
-        return jsonify({"status": "failed", "message": "unexpected error occured in the server"}), 500
+        return abort(404)
 
 
 @products.get("/counts")

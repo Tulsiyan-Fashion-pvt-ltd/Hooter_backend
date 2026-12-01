@@ -9,7 +9,10 @@ from catalog.categories.services import get_product_attributes
 from . import models
 from pydantic import ValidationError
 import json
-
+from .helper import store_temp_error_excel_sheet
+from os import getenv
+from dotenv import load_dotenv
+load_dotenv()
 
 
 async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) -> dict[str, str|int|BytesIO]:
@@ -18,21 +21,23 @@ async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) ->
     runs a fire-and-forget function to upload product data on mongodb
     
     Parameters:
+        ctx:
+            Application context
         xlsx_data:
             upload sheet's BytesIO object so the references outlives the request
         category_id:
             category id from product categories taxonomy
+        brand_id:
+            Brand ID
     
     Returns:
         dict:
             on successful upload:
             - `"status" : "successful"` 
             - `"message": str` 
-            - `"code": 200`
 
             on partial uploads:
             - `"sheet": BytesIO(xlsx sheet)`
-            - `"code": 202`
     """
     try:
         '''CHECKING ANY CORRUPTION IN HEADER VALUES'''
@@ -49,10 +54,7 @@ async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) ->
         document_header = await asyncio.to_thread(workbook.read_row, xlsx_sheet, row=1) # it's putting the pointer after the first row
 
         if not set(product_mandatory_attributes).issubset(set(document_header)): # if mandatory keys exists
-
-            result = {"status": "failed", "message": "redownload the bulk upload file and re-upload"}
-            await ctx['redis'].set(f"job:{ctx['job_id']}", json.dumps(result), ex=86400)
-            return result
+            return {"status": "failed", "message": "redownload the bulk upload file and re-upload"}
 
         fields = await asyncio.to_thread(workbook.read_row, xlsx_sheet, row=1)
         names = await asyncio.to_thread(workbook.read_row, xlsx_sheet, row=2)
@@ -99,14 +101,13 @@ async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) ->
                     if error_sheet is None:
                         error_sheet = await asyncio.to_thread(workbook.create, fields=['error']+ fields, names=["Error"]+names)
 
-                    error_sheet = await asyncio.to_thread(workbook.write, error_sheet, row=[f"Field: {error.loc}, Error: {error.msg} " for error in e.errors(include_context=False)]+values)
+                    error_sheet = await asyncio.to_thread(workbook.write, error_sheet, row=[f"Field: {error.get('loc')}, Error: {error.get('msg')} " for error in e.errors(include_context=False)]+values)
  
                 except Exception as e:
                     print(e)
                     print_exc()
-                    result = {"error": "unable to create error sheet"}
-                    await ctx['redis'].set(f"job:{ctx['job_id']}", json.dumps(result), ex=86400)
-                    return result
+                    await publisher_exit(ctx)
+                    return {"status": "failed", "message": "unable to create error sheet", 'error': str(e)}
 
             else:
                 '''UPLOAD THE DATA'''
@@ -127,23 +128,31 @@ async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) ->
                 except Exception as e:
                     print(e)
                     print_exc()
-                    result = {"status": "failed", "error": "unable to upload product or create error sheet"}
-                    await ctx['redis'].set(f"job:{ctx['job_id']}", json.dumps(result), ex=86400)
+                    await publisher_exit(ctx)
+                    result = {"status": "failed", "message": "Unable to upload product or create error sheet", 'error': str(e)}
                     return result
 
-            
+        await publisher_exit(ctx) 
         if not error_sheet:
-            result = {"status": "successful", "message": "Products uploaded", "code": 200}
-            await ctx['redis'].set(f"job:{ctx['job_id']}", json.dumps(result), ex=86400)
+            result = {"status": "successful", "message": "Products uploaded", 'error_sheet': None}
             return result
         else: 
             error_sheet = await asyncio.to_thread(workbook.write, error_sheet, row=["Remove the error column entirely before uploading this file after correction"])
-            result = {"sheet": error_sheet, "code": 202}
-            await ctx['redis'].set(f"job:{ctx['job_id']}", json.dumps(result), ex=86400)
+            # file_path = await store_temp_error_excel_sheet(error_sheet)
+            result = {"status": "successful", "message": "Products uploaded", 'error_sheet': getenv('APP_DOMAIN')+f'/catalog/products/error_sheet/{ctx['job_id']}'}
+            '''Store error sheet in redis'''
+            await ctx['redis'].set(f"error_excel_sheet:{ctx['job_id']}", error_sheet.getbuffer(), ex=86400)
             return result
     except Exception as e:
         print(e)
         print_exc()
-        result = {"error": "could finish uploading products"}
-        await ctx['redis'].set(f"job:{ctx['job_id']}", json.dumps(result), ex=86400)
+        await publisher_exit(ctx)
+        result = {'status': 'failed', "message": "Could finish uploading products", 'error': str(e)}
         return result
+
+
+
+async def publisher_exit(ctx):
+    """Send the exit message for the listener"""
+    await ctx['redis'].publish(f"job:{ctx['job_id']}", "exit")
+    return None

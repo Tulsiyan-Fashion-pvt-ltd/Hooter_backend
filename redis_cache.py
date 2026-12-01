@@ -1,16 +1,10 @@
-import redis.asyncio as redis
+from quart import current_app
 import os
 from dotenv import load_dotenv
 from traceback import print_exc
 
 load_dotenv()
 
-redis_client = redis.Redis(
-    host=os.environ.get('HOOTER_REDIS_HOST'), 
-    port= int(os.environ.get("HOOTER_REDIS_PORT")), 
-    password=os.environ.get("HOOTER_REDIS_PASSWORD"),
-    decode_responses=True
-)
 
 
 async def set(key: str| int, value: any, expires_in: int|None = None) -> bool:
@@ -25,7 +19,7 @@ async def set(key: str| int, value: any, expires_in: int|None = None) -> bool:
         - `True` on success
         - `False` on failure
     """
-    global redis_client
+    redis_client = current_app.arq
     try:
         if expires_in:
             await redis_client.set(f"{key}", f"{value}", ex=expires_in)
@@ -51,7 +45,7 @@ async def get(key: str) -> str| bool:
             - string/ serialized data
             - `False` on failure
     """
-    global redis_client
+    redis_client = current_app.arq
     try:
         value = await redis_client.get(f"{key}")
         return value
@@ -73,7 +67,7 @@ async def delete(key: str| int) -> bool:
         - `True` on success
         - `False` on failure
     """
-    global redis_client
+    redis_client = current_app.arq
     try:
         await redis_client.delete(f"s{key}")
         return True
@@ -97,7 +91,7 @@ async def set_many(object: dict) -> bool:
             - `True` on success
             - `False` on failure
     """
-    global redis_client
+    redis_client = current_app.arq
     try:
         if not object or type(object) != dict:
            raise ValueError
@@ -126,7 +120,7 @@ async def get_many(keys: list) -> list:
             - value: list of values in the same order
             - `False` on failure
     """
-    global redis_client
+    redis_client = current_app.arq
     try:
         if type(keys) != list:
             raise ValueError
@@ -157,7 +151,7 @@ async def delete_many(keys: list) -> bool:
             - `True`  | on success
             - `False` |  on failure
     """
-    global redis_client
+    redis_client = current_app.arq
     try:
         if type(keys) != list:
             raise ValueError
@@ -168,19 +162,3 @@ async def delete_many(keys: list) -> bool:
         print_exc()
         print(e)
         return False
-
-
-if __name__ == "__main__":
-    import asyncio
-
-    async def check_connection():
-        try:
-          # Ping the Redis server
-          response = await redis_client.ping()
-          if response:
-            print("Successfully connected to Redis!")
-        except Exception as e:
-          print(f"Failed to connect: {e}")
-
-
-    asyncio.run(check_connection())
