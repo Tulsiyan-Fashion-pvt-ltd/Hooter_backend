@@ -890,10 +890,8 @@ paths:
         - Catalog
       summary: Get next level categories
       description: Returns the child categories of the selected taxonomy category.
-
       security:
         - cookieAuth: []
-
       parameters:
         - name: id
           in: path
@@ -902,15 +900,6 @@ paths:
           schema:
             type: string
             example: gid://shopify/TaxonomyCategory/ap
-
-        - name: vertical
-          in: query
-          required: true
-          description: Vertical index returned by the top categories endpoint.
-          schema:
-            type: integer
-            example: 0
-
       responses:
         "200":
           description: Successfully returned the next level categories.
@@ -946,7 +935,6 @@ paths:
                         name:
                           type: string
                           example: Clothing
-
               example:
                 next:
                   - full_name: Apparel & Accessories > Clothing
@@ -987,14 +975,10 @@ paths:
     get:
       tags:
         - Catalog
-
       summary: Get category attributes
-
       description: Returns the listing, category, and image attributes for the specified taxonomy category.
-
       security:
         - cookieAuth: []
-
       parameters:
         - name: id
           in: path
@@ -1003,15 +987,6 @@ paths:
           schema:
             type: string
             example: gid://shopify/TaxonomyCategory/aa-1-23-2-1
-
-        - name: vertical
-          in: query
-          required: false
-          description: Vertical index returned by the category endpoints. Not needed if the product is already uploaded with this category id
-          schema:
-            type: integer
-            example: 1
-
       responses:
         "200":
           description: Category attributes returned successfully.
@@ -1099,16 +1074,12 @@ paths:
     get:
       tags:
         - Catalog
-
       summary: Download bulk upload Excel template
-
       description: |
         Generates and downloads an XLSX template for bulk product uploads.
         The worksheet contains all listing and category-specific fields for the selected taxonomy category.
-
       security:
         - cookieAuth: []
-
       parameters:
         - name: id
           in: path
@@ -1117,15 +1088,6 @@ paths:
           schema:
             type: string
             example: gid://shopify/TaxonomyCategory/aa-1-23-2-1
-
-        - name: vertical
-          in: query
-          required: true
-          description: Vertical index returned by the category endpoints.
-          schema:
-            type: integer
-            example: 1
-
       responses:
         "200":
           description: Excel template generated successfully.
@@ -1145,17 +1107,13 @@ paths:
     get:
       tags:
         - Catalog
-
       summary: Check catalog availability
-
       description: |
         Returns whether the current brand has at least one catalog product.
         This endpoint is intended for determining whether to show the dashboard
         or prompt the user to create their first catalog.
-
       security:
         - cookieAuth: []
-
       responses:
         "200":
           description: Catalog availability status.
@@ -1171,7 +1129,6 @@ paths:
                     enum:
                       - available
                       - unavailable
-
               examples:
                 catalog_available:
                   summary: Brand has catalog
@@ -1781,7 +1738,97 @@ paths:
                 message:  Job is not available with this task
         default:
           $ref: "#/components/responses/default"
-          
+
+  /catalog/products/uploaded-categories:
+    get:
+      summary: Get uploaded product categories
+      description: Get the unique categories of the products which the brand has uploaded
+      tags: 
+        - Catalog
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: 
+                  status:
+                    type: string
+                  categories:
+                    type: array
+                    items:
+                      type: object
+                      properties: 
+                        id:
+                          type: string
+                        category:
+                          type: string
+              example:
+                status: successful
+                categories:
+                  - id: gid://shopify/TaxonomyCategory/aa-1-23-2-1
+                    category: Saris
+        "500":
+          description: Failed to fetch the categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: 
+                  status:
+                    type: string
+                  message:
+                    type: string
+              example:
+                status: failed
+                message:  Could not fetch the uploaded product categories
+        "default":
+          $ref: "#/components/responses/default"
+
+  /catalog/products/channels/shopify/{store_id}/{usku_id}:
+    put:
+      summary: Upload catalog product to shopify
+      description: Upload the catalog product to shopify and create a product listing in user's store
+      tags:
+        - Catalog
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: store_id
+          in: path
+          required: true
+          description: Unique shopify store id
+          schema:
+            type: integer
+        - name: usku_id
+          in: path
+          required: true
+          description: Product USKU ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully created product listing in shopify products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: 
+                  status:
+                    type: string
+                    example: successful
+                  shopify_product_id:
+                    type: string
+                    example: "gid://shopify/Product/8677517131861"
+                  message:
+                    type: string
+                    example: Product uploaded in shopify
+        'default':
+          $ref: "#/components/responses/default"
+
   /catalog/images/{usku_id}:
     post:
       summary:  Images upload api for the product
@@ -2262,55 +2309,6 @@ paths:
               example:
                 status: failed
                 message:  Image not found
-  
-  /catalog/products/uploaded-categories:
-    get:
-      summary: Get uploaded product categories
-      description: Get the unique categories of the products which the brand has uploaded
-      tags: 
-        - Catalog
-      security:
-        - cookieAuth: []
-      responses:
-        "200":
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties: 
-                  status:
-                    type: string
-                  categories:
-                    type: array
-                    items:
-                      type: object
-                      properties: 
-                        id:
-                          type: string
-                        category:
-                          type: string
-              example:
-                status: successful
-                categories:
-                  - id: gid://shopify/TaxonomyCategory/aa-1-23-2-1
-                    category: Saris
-        "500":
-          description: Failed to fetch the categories
-          content:
-            application/json:
-              schema:
-                type: object
-                properties: 
-                  status:
-                    type: string
-                  message:
-                    type: string
-              example:
-                status: failed
-                message:  Could not fetch the uploaded product categories
-        "default":
-          $ref: "#/components/responses/default"
 
   /catalog/variants/suggested-sku/{usku_id}:
     get:

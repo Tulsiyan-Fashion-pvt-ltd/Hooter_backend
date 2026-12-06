@@ -17,6 +17,7 @@ from security_extensions import limiter, security
 from arq.connections import RedisSettings
 from arq import create_pool
 from types import SimpleNamespace
+from redis.asyncio import Redis
 
 
 load_dotenv()  # Load environment variables from .env file
@@ -88,8 +89,14 @@ async def sql_connection_startup():
             await asyncio.sleep(2)
 
     app.arq = await create_pool(
-        RedisSettings(host=os.environ.get('HOOTER_REDIS_HOST'), port=os.environ.get('HOOTER_REDIS_PORT'), password=os.environ.get('HOOTER_REDIS_PASSWORD'))
+        RedisSettings(host=os.environ.get('HOOTER_REDIS_HOST'), 
+                      port=os.environ.get('HOOTER_REDIS_PORT'), 
+                      password=os.environ.get('HOOTER_REDIS_PASSWORD'))
     )
+    app.redis = Redis(host=os.environ.get('HOOTER_REDIS_HOST'), 
+                      port=os.environ.get('HOOTER_REDIS_PORT'), 
+                      password=os.environ.get('HOOTER_REDIS_PASSWORD'),
+                      decode_responses=True)
 
     mongo_client = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
     app.mongo = SimpleNamespace(client=mongo_client, db=mongo_client.get_default_database(), close=mongo_client.close)
@@ -102,6 +109,7 @@ async def sql_connection_shutdown():
     app.pool.close()
     await app.pool.wait_closed()
     await app.arq.aclose()
+    await app.redis.aclose()
     await app.mongo.close()
 
 

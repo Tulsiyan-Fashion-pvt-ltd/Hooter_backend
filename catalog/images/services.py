@@ -61,6 +61,28 @@ async def image_variants_upload(image: bytes, url: dict) -> str:
         return "error"
 
 
+async def get_product_images(usku_id, type: str|None = None):
+    image_urls = await mariadb.Fetch().image(usku_id, type)
+    if image_urls == "error":
+        raise Exception({'status': 'failed', "message": "could not finish the request", 'code': 'b0f91308'})
+
+    if image_urls == None:
+        return None
+
+    if type is None:
+        formatted_image_urls = {}
+        for value in image_urls:
+            if formatted_image_urls.get(value.get('image_type')) is None:
+                formatted_image_urls[value.get('image_type')] = {"image_order": value.get('image_order'), "image_urls": {value.get('image_variation'): value.get('image_url')}}
+            else:
+                formatted_image_urls[value.get('image_type')]["image_urls"][value.get('image_variation')] = value.get('image_url')
+        
+    else:
+        formatted_image_urls = {"image_urls": {image_url.get('image_variation'): image_url.get("image_url") for image_url in image_urls}, 
+                      "image_order": image_urls[0].get("image_order")}
+    return formatted_image_urls
+
+
 async def save_image_temp(file: FileStorage) -> str:
     """Saves the file into a temporary path and returns the path
     
@@ -291,21 +313,3 @@ async def delete_images(usku_id:str, image_type:str| None = None):
         return {"error": "failed", "message": "Deleted the images but could not delete the records"}
 
     return {"error": None, "message": "Successfully deleted the images"}
-
-
-
-@product_access_required
-async def copy_images_to_variant(parent_usku_id: str, variant_usku_id: str) -> list[dict, int]:
-    """
-    Copy the images from parent product to the variant product when the product variant gets created
-
-    NOTE: This service is especially for the product services 
-
-    Args:
-        - parent_usku_id
-        - variant_usku_id
-
-    Returns:
-        list of dict and rest api status at position 0 and 1 respectively 
-    """
-    

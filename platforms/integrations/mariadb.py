@@ -4,10 +4,11 @@ from asyncmy.cursors import DictCursor
 
 
 class Fetch:
+    def __init__(self, ctx: dict | None = None):
+        self.pool = ctx["pool"] if ctx is not None else current_app.pool
 
-    @staticmethod
-    async def brand_connections(brand_id: str) -> list:
-        pool = current_app.pool
+    async def brand_connections(self, brand_id: str) -> list:
+        pool = self.pool
 
         async with pool.acquire() as conn:
             async with conn.cursor(cursor=DictCursor) as cursor:

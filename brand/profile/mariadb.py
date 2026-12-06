@@ -5,8 +5,10 @@ from asyncmy.cursors import DictCursor
 
 
 class Write:
-    @staticmethod
-    async def profile_img_key(brand_id: str, key: str) -> dict[str, str|int]:
+    def __init__(self, ctx: dict | None = None):
+        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+
+    async def profile_img_key(self, brand_id: str, key: str) -> dict[str, str|int]:
         """Uploads the profile image key to the db
         
         Args:
@@ -22,7 +24,7 @@ class Write:
             - on error
                 {'status': 'failed', 'code': 'ed37ed2d', 'error': `sql error status`}
                 """
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as connection:
             try:
                 async with connection.cursor() as cursor:
@@ -41,8 +43,7 @@ class Write:
 
 
 
-    @staticmethod
-    async def delete_profile_img_key(brand_id: str) -> dict[str, str|int]:
+    async def delete_profile_img_key(self, brand_id: str) -> dict[str, str|int]:
         """Delete brand profile image key
         
         Args:
@@ -55,7 +56,7 @@ class Write:
             - on error
                 {'status': 'failed', 'code': 'ed37ed2d', 'error': `sql error status`}
         """
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as connection:
             try:
                 async with connection.cursor() as cursor:
@@ -75,13 +76,15 @@ class Write:
 
 
 class Fetch:
-    @staticmethod
-    async def brand_profile(brand_id: str) -> dict[str, str]:
+    def __init__(self, ctx: dict | None = None):
+        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+
+    async def brand_profile(self, brand_id: str) -> dict[str, str]:
         """
         Returns brand profile which includes `profile_img_key`, `entity_name` and `brand_name`
         if data exists or `None`
         """
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as connection:
             try:
                 async with connection.cursor(cursor=DictCursor) as cursor:

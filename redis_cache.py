@@ -19,7 +19,7 @@ async def set(key: str| int, value: any, expires_in: int|None = None) -> bool:
         - `True` on success
         - `False` on failure
     """
-    redis_client = current_app.arq
+    redis_client = current_app.redis
     try:
         if expires_in:
             await redis_client.set(f"{key}", f"{value}", ex=expires_in)
@@ -45,7 +45,7 @@ async def get(key: str) -> str| bool:
             - string/ serialized data
             - `False` on failure
     """
-    redis_client = current_app.arq
+    redis_client = current_app.redis
     try:
         value = await redis_client.get(f"{key}")
         return value
@@ -67,7 +67,7 @@ async def delete(key: str| int) -> bool:
         - `True` on success
         - `False` on failure
     """
-    redis_client = current_app.arq
+    redis_client = current_app.redis
     try:
         await redis_client.delete(f"s{key}")
         return True
@@ -91,7 +91,7 @@ async def set_many(object: dict) -> bool:
             - `True` on success
             - `False` on failure
     """
-    redis_client = current_app.arq
+    redis_client = current_app.redis
     try:
         if not object or type(object) != dict:
            raise ValueError
@@ -120,7 +120,7 @@ async def get_many(keys: list) -> list:
             - value: list of values in the same order
             - `False` on failure
     """
-    redis_client = current_app.arq
+    redis_client = current_app.redis
     try:
         if type(keys) != list:
             raise ValueError
@@ -151,7 +151,7 @@ async def delete_many(keys: list) -> bool:
             - `True`  | on success
             - `False` |  on failure
     """
-    redis_client = current_app.arq
+    redis_client = current_app.redis
     try:
         if type(keys) != list:
             raise ValueError

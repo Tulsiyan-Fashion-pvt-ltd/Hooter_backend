@@ -2,10 +2,8 @@ from quart import Blueprint, session, request, jsonify, Response, abort, url_for
 from catalog.products import mariadb
 from catalog.categories import mongodb as categories
 from catalog.categories.services import get_product_attributes
-from catalog.products import mongodb 
 from utils.prerequirements import login_required, brand_required
 import asyncio
-# from catalog.providers.shopify import products as shopify_products
 from config import _platforms
 from . import services
 from traceback import print_exc
@@ -16,13 +14,13 @@ from security_extensions import validate_csrf
 from . import models
 from os import getenv
 from dotenv import load_dotenv
-from arq.jobs import JobStatus, Job
+from .channels.routes import product_channels
 
 load_dotenv()
 
 products = Blueprint("products", __name__, url_prefix = "/products")
 products.register_blueprint(product_sse)
-
+products.register_blueprint(product_channels)
 
 
 
@@ -278,20 +276,3 @@ async def get_brand_uploaded_categories():
         return jsonify({'status': 'failed', 'message': 'Could not fetch the uploaded product categories'}), 500
 
     return jsonify({'status': 'successful', 'categories': categories.get('categories')}), 200
-
-
-
-# @products.put("/<usku_id>")
-# @login_required
-# @brand_required
-# @product_api_access_required
-# async def upload_product_to_platforms(platform: str):
-#     """
-#     RESPONSIBLE FOR UPLOADING AND ENABLING THE PRODUCT ON THE PLATFORMS
-#     """
-#     #check the platform resource
-#     if not platform or platform not in _platforms:
-#         return abort(404)
-
-#     await shopify_products.upload_product()
-    # return

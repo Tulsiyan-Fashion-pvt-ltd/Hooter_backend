@@ -1,6 +1,4 @@
-from werkzeug.datastructures import FileStorage
 from catalog.products import mongodb
-from catalog.categories import mongodb as categoriessql 
 from catalog.products import mariadb
 from catalog.categories import mongodb as category_mongodb
 from catalog.products.helper import create_usku
@@ -9,39 +7,12 @@ from catalog.images import mariadb as imagesql
 import asyncio
 from config import _product_image_bucket
 from traceback import print_exc
-from utils import helper, workbook
 import s3
-from io import BytesIO
-from time import time
 from .authorize import product_access_required, product_access
 from . import models
 import math
-
-
-tasks = {} # object to store the tasks
-'''tasks STORES THE OBJECT WITH KEYS job_id: {}, 
-WITH THEIR KEYS 
-`status`: pending| failed| completed", 
-`event`: async.Event() -> supports .wait() and .set() and .clear(), 
-`task`: asyncio.create_task -> the task pointer from create_task(), 
-`progress`: float -> progress percentage
-`time`: int -> total time taken after the finish (SO `time` WOULD BE NONE UNTIL THE FUNCTION ISN'T FINISHED)'''
-
-
-@product_access_required
-async def get_product(usku_id: str) -> tuple[dict, int]:
-    '''get the uploaded catalog products and status'''
-    product_data = await asyncio.gather(mariadb.Fetch().catalog_product(usku_id),
-                                        mongodb.Fetch().catalog_product(usku_id))
-    
-    if product_data[0].get("error"):
-        return {"status": "failed", "message": "request failed"}, 400
-    elif product_data[1].get('error'):
-        return product_data[0]| {"error": "Could not fetch product details"}, 202
-
-    # print(product_data[1])
-    product_data = product_data[0].get('value') | product_data[1].get('value')
-    return product_data, 200
+from .channels.shopify import helper
+from platforms.shopify.stores import mariadb as shopify_db
 
 
 
@@ -164,6 +135,22 @@ async def delete_product(usku_id: str) -> tuple[dict[str, str], int]:
 
 
 
+@product_access_required
+async def get_product(usku_id: str) -> tuple[dict, int]:
+    '''get the uploaded catalog products and status'''
+    product_data = await asyncio.gather(mariadb.Fetch().catalog_product(usku_id),
+                                        mongodb.Fetch().catalog_product(usku_id))
+    
+    if product_data[0].get("error"):
+        return {"status": "failed", "message": "request failed"}, 400
+    elif product_data[1].get('error'):
+        return product_data[0]| {"error": "Could not fetch product details"}, 202
+
+    # print(product_data[1])
+    product_data = product_data[0].get('value') | product_data[1].get('value')
+    return product_data, 200
+
+
 
 async def get_products(brand_id: str, status: str| None = None, 
                                 category: str| None = None, 
@@ -218,5 +205,3 @@ async def get_products(brand_id: str, status: str| None = None,
     }
     
     return {"catalog_list": sql_response.get('catalog_data'), "pagitation": pagigation}, 200
-
-

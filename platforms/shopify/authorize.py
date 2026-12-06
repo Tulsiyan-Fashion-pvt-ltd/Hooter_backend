@@ -80,8 +80,7 @@ def active_shopify_store_access_required(func):
         `store_id` should be as the first positional argument"""
     @wraps(func)
     async def wrapper(*args, **kwargs):
-        has_access = await active_shopify_store_access(args[0], session.get('brand'))
-        if has_access == True:
+        if args and await active_shopify_store_access(args[0], session.get('brand')):
             return await func(*args, **kwargs)
         else:
             raise Exception("unauthorized", "store_id does not belongs to the user")
@@ -120,7 +119,7 @@ def shopify_store_api_access_required(func):
             return await func(*args, **kwargs)
         
         try:
-            has_access = await shopify_store_access(kwargs.get('store_id'), session.get('user'))
+            has_access = await shopify_store_access(kwargs.get('store_id'), session.get('brand'))
             if has_access == True:
                 return await func(*args, **kwargs)
             elif has_access == False:
@@ -149,7 +148,7 @@ def active_shopify_store_api_access_required(func):
             return await func(*args, **kwargs)
         
         try:
-            has_access = await active_shopify_store_access(kwargs.get('store_id'), session.get('user'))
+            has_access = await active_shopify_store_access(kwargs.get('store_id'), session.get('brand'))
             if has_access == True:
                 return await func(*args, **kwargs)
             elif has_access == False:

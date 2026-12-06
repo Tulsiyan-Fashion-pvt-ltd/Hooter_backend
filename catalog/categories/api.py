@@ -45,14 +45,8 @@ async def get_bulk_upload_sheet(id):
     """
     DOWNLOAD FUNCTION FOR THE XLSX EXCEL SHEET
     """
-    vertical = request.args.get("vertical", type=int)
-
-    bulk_sheet = await services.get_product_bulkupload_workbook(id, vertical)
-    print(bulk_sheet)
-    if type(bulk_sheet) == tuple:
-        return jsonify(bulk_sheet[0]), bulk_sheet[1]
-
-    return  Response(bulk_sheet, 
+    bulk_sheet = await services.get_product_bulkupload_workbook(id)
+    return  Response(bulk_sheet.read(), 
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                      headers={
                         "Content-Disposition": f"attachment; filename=categories_{id}.xlsx"

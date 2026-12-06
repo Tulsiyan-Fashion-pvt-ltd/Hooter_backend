@@ -139,7 +139,7 @@ async def upload_xlsx(ctx, xlsx_data: bytes, category_id: str, brand_id: str) ->
         else: 
             error_sheet = await asyncio.to_thread(workbook.write, error_sheet, row=["Remove the error column entirely before uploading this file after correction"])
             # file_path = await store_temp_error_excel_sheet(error_sheet)
-            result = {"status": "successful", "message": "Products uploaded", 'error_sheet': getenv('APP_DOMAIN')+f'/catalog/products/error_sheet/{ctx['job_id']}'}
+            result = {"status": "successful", "message": "Products uploaded", 'download_link': getenv('APP_DOMAIN')+f'/catalog/products/error_sheet/{ctx['job_id']}'}
             '''Store error sheet in redis'''
             await ctx['redis'].set(f"error_excel_sheet:{ctx['job_id']}", error_sheet.getbuffer(), ex=86400)
             return result

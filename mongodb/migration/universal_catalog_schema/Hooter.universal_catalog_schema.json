@@ -49,7 +49,7 @@
       "name": "Tags",
       "handle": "tags",
       "field": "tags",
-      "description": "A comma-separated list of keywords or labels used to organize, search, and filter products.",
+      "description": "A comma-separated string of keywords or labels used to organize, search, and filter products.",
       "type": "string",
       "required": false,
       "max_length": 500

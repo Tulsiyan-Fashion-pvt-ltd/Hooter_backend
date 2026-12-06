@@ -6,6 +6,7 @@ from typing import Literal
 from config import _allow_max_records_per_page
 from os import getenv
 from dotenv import load_dotenv
+from .helper import clean_weight, remove_all_whitespaces_from_tags
 
 load_dotenv()
 
@@ -18,17 +19,11 @@ class Write:
 
     async def product(self, product):
         pool = self.pool
-
-        def clean_weight(value):
-            '''Tiny function to cleant he weight value issue'''
-            if isinstance(value, str):
-                value = value.strip().lower().removesuffix("kg").strip()
-                return float(value) if value else None
-            return value
-
         net_weight_kg = clean_weight(product.get("net_weight_kg"))
         dead_weight_kg = clean_weight(product.get("dead_weight_kg"))
         volumetric_weight_kg = clean_weight(product.get("volumetric_weight_kg"))
+
+        
         async with pool.acquire() as connection:
             await connection.begin()
             try:
@@ -50,9 +45,9 @@ class Write:
                                         (usku_id, product_title, product_desc, price,
                                         compared_price, purchasing_cost, vendor, ean, hsn, gtin, upc, isbn, 
                                         net_weight_kg, dead_weight_kg,
-                                        volumetric_weight_kg, brand_name)
+                                        volumetric_weight_kg, brand_name, tags)
                                         values
-                                        (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                        (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                                     '''
                     
                     catalog_values = (product.get("usku_id"), product.get("product_title"), product.get("product_desc"),
@@ -60,7 +55,7 @@ class Write:
                                       product.get("vendor"), product.get("ean"), product.get("hsn"), product.get("gtin"),
                                       product.get("upc"), product.get("isbn"),
                                       net_weight_kg, dead_weight_kg, volumetric_weight_kg,
-                                      product.get("brand_name"))
+                                      product.get("brand_name"), remove_all_whitespaces_from_tags(product.get('tags')))
 
                     await cursor.execute(catalog_query, catalog_values)
                     await connection.commit()
@@ -288,7 +283,7 @@ class Fetch:
                     c.product_title, c.product_desc, c.price, c.compared_price,
                     c.purchasing_cost, c.vendor, c.ean, c.hsn, c.gtin, c.upc, c.isbn,
                     c.net_weight_kg, c.dead_weight_kg, c.volumetric_weight_kg, 
-                    c.brand_name, c.updated_at
+                    c.brand_name, c.tags, c.updated_at
                     from usku_record as u
                     inner join catalog as c on u.usku_id=c.usku_id
                     where u.usku_id = %s'''

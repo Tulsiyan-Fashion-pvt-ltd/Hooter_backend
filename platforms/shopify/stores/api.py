@@ -18,7 +18,7 @@ async def list_stores():
     """
     try:
         brand = session.get('brand')
-        brand_stores = await mariadb.Fetch.stores(brand)
+        brand_stores = await mariadb.Fetch().stores(brand)
 
         return jsonify({
             'status': 'success',
@@ -50,7 +50,7 @@ async def delete_store(store_id):
         if not user:
             return jsonify({'status': 'error', 'message': 'Unauthorized access'}), 401
 
-        result = await mariadb.Write.delete_store(store_id, user)
+        result = await mariadb.Write().delete_store(store_id)
 
         if result['status'] == 'error':
             return jsonify(result), 400

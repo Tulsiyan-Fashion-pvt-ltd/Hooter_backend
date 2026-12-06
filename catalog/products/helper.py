@@ -2,6 +2,8 @@ from uuid import uuid7
 from io import BytesIO
 from aiofiles import tempfile
 import asyncio
+import re
+
 
 
 def create_usku() -> str:
@@ -20,3 +22,16 @@ async def store_temp_error_excel_sheet(sheet: BytesIO) -> str:
         await file.write(sheet.getbuffer())
         filename =  file.name
     return filename
+
+
+def clean_weight(value):
+    '''Tiny function to cleant he weight value issue'''
+    if isinstance(value, str):
+        value = value.strip().lower().removesuffix("kg").strip()
+        return float(value) if value else None
+    return value
+
+
+def remove_all_whitespaces_from_tags(tags: str) -> str:
+    """Clean the string of tags with comma seperation"""
+    return re.sub(f"\s+", "", tags)

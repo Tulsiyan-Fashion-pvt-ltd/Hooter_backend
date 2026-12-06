@@ -6,11 +6,13 @@ from traceback import print_exc
 
 
 class Write:
-    @staticmethod
-    async def add_store(brand_id: str, shopify_shop_name: str, shopify_refresh_token: str, refresh_token_expires_in) -> dict:
+    def __init__(self, ctx: dict | None = None):
+        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+
+    async def add_store(self, brand_id: str, shopify_shop_name: str, shopify_refresh_token: str, refresh_token_expires_in) -> dict:
         """Add a new Shopify store for a user."""
 
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as conn:
             async with conn.cursor(cursor=DictCursor) as cursor:
                 try:
@@ -35,35 +37,38 @@ class Write:
                     return {'status': 'failed', 'error': f'Unable to add store: {str(e)}'}
                 
 
-    @staticmethod
-    async def update_refresh_token(store_id: int, refresh_token: str, refresh_token_expires_in: int|None = None) -> dict[Literal["status"]| Literal["message"], str| int]:
+    async def update_refresh_token(self, store_id: int, refresh_token: str, refresh_token_expires_in: int|None = None) -> dict[Literal["status"]| Literal["message"], str| int]:
         """Update shopify store refresh token."""
 
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as conn:
             try:
                 encrypted_shopify_refresh_token = TokenEncryption.encrypt_token(refresh_token)
                 async with conn.cursor(cursor=DictCursor) as cursor:
+                    setClause = ['encrypted_shopify_refresh_token=%s']
+                    values = [encrypted_shopify_refresh_token]
+
+                    if refresh_token_expires_in and type(refresh_token_expires_in) == int:
+                        setClause.append("refresh_token_expires_in_seconds=%s")
+                        values.append(refresh_token_expires_in)
+
                     query = f'''
                     UPDATE shopify_stores
                     SET
-                    encrypted_shopify_refresh_token=%s
-                    {"refresh_token_expires_in_seconds=%s" if refresh_token_expires_in else ""}
+                    {(',').join(setClause)}
                     WHERE store_id=%s
                     '''
-                    values = (encrypted_shopify_refresh_token, refresh_token_expires_in, store_id) if refresh_token_expires_in else (encrypted_shopify_refresh_token, store_id) 
-
+                    values.append(store_id)
                     await cursor.execute(query, values)
                     return {'status': 'successul'}
             except Exception as e:
-                print(f'Error updating store: {str(e)}')
-                return {'status': 'error', 'message': f'Unable to update store: {str(e)}'}
+                print(f'Error updating store: {e}')
+                return {'status': 'error', 'message': f'Unable to update store: {e.args[0]}'}
 
 
-    @staticmethod
-    async def delete_store(store_id: int) -> dict:
+    async def delete_store(self, store_id: int) -> dict:
         """Delete a store (soft delete - mark as inactive)."""
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as conn:
             async with conn.cursor(cursor=DictCursor) as cursor:
                 try:
@@ -86,14 +91,16 @@ class Write:
 
 
 class Fetch:
-    @staticmethod
-    async def stores(brand_id: str) -> list:
+    def __init__(self, ctx: dict | None = None):
+        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+
+    async def stores(self, brand_id: str) -> list:
         """Fetch all stores assigned to a brand.
         
         Returns:
             List of dict containing `store_id` and `shopify_shope_name`
         """
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as conn:
             async with conn.cursor(cursor=DictCursor) as cursor:
                 try:
@@ -111,8 +118,7 @@ class Fetch:
                     return {'status': 'failed', 'error': e.args[0]}
 
 
-    @staticmethod
-    async def store_creds(store_id: str) -> dict[Literal["error"]| str, int| str]:
+    async def store_creds(self, store_id: str) -> dict[Literal["error"]| str, int| str]:
         """Get store ID for the brand
         
         Args:
@@ -123,7 +129,7 @@ class Fetch:
             - on success: store_id| None
             - on failure: dict[`Literal["error"]`, int] 
         """
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as connection:
             try:
                 async with connection.cursor(cursor=DictCursor) as cursor:
@@ -139,7 +145,7 @@ class Fetch:
                         return {'error': 'Could not fetch the refresh_token'}
 
                     encrypted_refresh_token = creds.pop('encrypted_shopify_refresh_token')
-                    creds = creds["refresh_token"] = TokenEncryption.decrypt_token(encrypted_refresh_token) if encrypted_refresh_token else None
+                    creds["refresh_token"] = TokenEncryption.decrypt_token(encrypted_refresh_token) if encrypted_refresh_token else None
                     return creds
             except Exception as e:
                 print("Could not fetch the encrypted_shopify_refresh_token")
@@ -149,8 +155,7 @@ class Fetch:
 
 
 
-    @staticmethod
-    async def shope_name(store_id: str) -> str| dict[Literal["error"]| str, int| str]:
+    async def shope_name(self, store_id: str) -> str| dict[Literal["error"]| str, int| str]:
         """Fetch the store name for a brand.
         
         Args:
@@ -160,7 +165,7 @@ class Fetch:
             On success: store_name `str`
             On failure: `dict[Literal["error"]: int| str]`
         """
-        pool = current_app.pool
+        pool = self.pool
         async with pool.acquire() as conn:
             async with conn.cursor(cursor=DictCursor) as cursor:
                 store = None

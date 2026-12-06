@@ -42,12 +42,10 @@ async def brand_access(brand_id: str, user_id: str) -> bool:
 def brand_access_required(func):
     """Run the brand function if the `brand_id` belongs to the user.
     
-    `brand_id` should be the first positional argument, after `self` for methods."""
-    brand_id_index = 1 if next(iter(signature(func).parameters), None) == "self" else 0
-
+    `brand_id` should be the first positional argument"""
     @wraps(func)
     async def wrapper(*args, **kwargs):
-        has_access = await brand_access(args[brand_id_index], session.get('user'))
+        has_access = await brand_access(args[0], session.get('user'))
         if has_access == True:
             return await func(*args, **kwargs)
         else:
