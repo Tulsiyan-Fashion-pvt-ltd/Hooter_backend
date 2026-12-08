@@ -3734,7 +3734,7 @@ paths:
         "default":
           $ref: "#/components/responses/default"
 
-  /platforms/shopify/auth/install-store:
+  /integrations/channels/shopify/auth/install-store:
     post:
       summary:  Install the shopify store
       description:  Install shopify store from the passed data through shopify OAuth
@@ -3776,7 +3776,7 @@ paths:
                     type: string
                     example: https://{shop}/admin/oauth/authorize?{urlencode(params)}
 
-  /platforms/shopify/auth/callback:
+  /integrations/channels/shopify/auth/callback:
     get:
       summary:  Shopify callback api
       description: Shopify uses this url to redirect and pass the access_token, refresh_token and other credentials
@@ -3828,7 +3828,7 @@ paths:
                 example: https://workspace.h0oter.com
 
 
-  /platforms/flipkart/auth/authorize:
+  /integrations/channels/flipkart/auth/authorize:
     get:
       summary: Authorize Flipkart account
       description: Starts Flipkart OAuth authorization for the currently selected brand.Each brand can connect only one Flipkart account. 
@@ -3901,7 +3901,7 @@ paths:
                     type: string
                     example: Unable to start Flipkart authorization
 
-  /platforms/flipkart/auth/callback:
+  /integrations/channels/flipkart/auth/callback:
     get:
       summary: Handle Flipkart OAuth callback
       description: Handles Flipkart's OAuth callback, validates the state, exchanges the authorization code for tokens, and saves the account for the selected brand.
@@ -4000,7 +4000,7 @@ paths:
                       - Flipkart returned an incomplete token response
                       - Flipkart returned invalid token expiry values
   
-  /platforms/integrations:
+  /integrations:
     get:
       summary: Get product connection status for the available platforms
       description: Show the connection status of the available platforms as `connected` or `not_connection`

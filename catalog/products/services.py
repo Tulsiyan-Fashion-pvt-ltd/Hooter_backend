@@ -12,7 +12,7 @@ from .authorize import product_access_required, product_access
 from . import models
 import math
 from .channels.shopify import helper
-from platforms.shopify.stores import mariadb as shopify_db
+from integrations.sales_channels.shopify.stores import mariadb as shopify_db
 
 
 

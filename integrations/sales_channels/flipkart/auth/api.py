@@ -3,7 +3,7 @@ from quart import Blueprint, jsonify, redirect, request, session
 from utils.prerequirements import login_required, brand_required
 from security_extensions import validate_csrf
 from ..stores import mariadb
-from platforms.flipkart.auth.services import (
+from integrations.sales_channels.flipkart.auth.services import (
     generate_state,
     build_flipkart_authorization_url,
     exchange_authorization_code,

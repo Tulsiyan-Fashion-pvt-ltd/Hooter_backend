@@ -1,4 +1,8 @@
-from platforms.amazon.client import AmazonAPIClient
+from integrations.sales_channels.amazon.client import AmazonAPIClient
+
+
+
+
 
 async def upload_product(brand_id: str, selling_partner_id: str, product: dict,) -> dict:
 

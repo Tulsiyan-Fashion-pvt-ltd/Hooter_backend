@@ -1,6 +1,9 @@
 from . import mariadb
 from utils.encryption import TokenEncryption
 
+
+
+
 async def store_credentials(self):
         store = await mariadb.Fetch.get_store(self.brand_id, self.selling_partner_id)
         if not store:

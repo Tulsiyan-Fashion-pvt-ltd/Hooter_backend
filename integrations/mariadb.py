@@ -28,7 +28,6 @@ class Fetch:
                     """, (brand_id,))
 
                     integrations = await cursor.fetchone()
-                    print(integrations)
                     return{'status': 'ok', 'value': integrations}
                 except Exception as e:
                     print(f"Error fetching brand integrations: {str(e)}")

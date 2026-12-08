@@ -10,18 +10,6 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 
-# async def get_store_config(store_id: int, user_id: str) -> dict:
-#     """Fetch store + decrypt token for Shopify client usage."""
-#     store = await Fetch.get_store_by_id(store_id, user_id)
-#     if not store:
-#         raise AuthorizationError("Store not found or access denied")
-#     token = TokenEncryption.decrypt_token(store["shopify_access_token_encrypted"])
-#     return {
-#         "store": store,
-#         "shop_name": store["shopify_shop_name"],
-#         "token": token,
-#         "client": ShopifyGraphQLClient(store["shopify_shop_name"], token)
-#     }
 
 
 async def validate_shopify_token(shop_name: str, access_token: str) -> None:

@@ -1,6 +1,6 @@
 from quart import Blueprint
 from utils.prerequirements import login_required, brand_required
-from platforms.shopify.authorize import active_shopify_store_api_access_required
+from integrations.sales_channels.shopify.authorize import active_shopify_store_api_access_required
 from catalog.products.authorize import product_api_access_required
 from security_extensions import validate_csrf
 from . import services

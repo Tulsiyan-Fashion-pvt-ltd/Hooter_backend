@@ -3,3 +3,6 @@ data/
 __pycache__/
 *.pyc
 .env
+db/
+redis_dat/
+mongodb/

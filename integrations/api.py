@@ -1,9 +1,13 @@
 from quart import Blueprint, jsonify, session
-from .mariadb import Fetch
 from . import services
 from utils.prerequirements import login_required, brand_required
 
+
 integrations_api = Blueprint("integrations_api", __name__, url_prefix = "/integrations")
+
+from .sales_channels.routes import channels
+integrations_api.register_blueprint(channels)
+
 
 
 @integrations_api.get("/")
