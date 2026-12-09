@@ -2,11 +2,10 @@ from quart import Blueprint
 from inventory.supplier.api import supplier
 from inventory.warehouse.api import warehouse
 from inventory.stocks.api import stocks
-from inventory.inward.api import inward
-
+from inventory.consignment.api import consignment
 
 inventory = Blueprint("inventory", __name__, url_prefix="/inventory")
 inventory.register_blueprint(supplier)
 inventory.register_blueprint(warehouse)
 inventory.register_blueprint(stocks)
-inventory.register_blueprint(inward)
+inventory.register_blueprint(consignment)
