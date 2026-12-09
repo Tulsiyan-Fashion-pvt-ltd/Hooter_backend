@@ -1,5 +1,4 @@
 from quart import Blueprint, request, Response, jsonify, session
-from users.authentication import mariadb
 from utils.helper import Validate
 from utils.prerequirements import login_required
 from brand.auth.services import connect_brand

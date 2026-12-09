@@ -1,3 +1,15 @@
+'''
+Use `ShopifyGraphQLClient` to send the shopify graphql request
+
+Usage:
+    from integrations.sales_channels.shopify.client import ShopifyGraphQLClient
+
+    response = await ShopifyGraphQLClient(<store_id>).query(query, variables_if_any)
+
+Init implementation by Tejas
+Revides by Farhan Ahmad
+'''
+
 import os
 from dotenv import load_dotenv
 import aiohttp
@@ -5,6 +17,9 @@ from .stores import mariadb
 from .auth.services import get_access_token
 
 load_dotenv()
+
+
+
 
 class ShopifyGraphQLClient:
     """SHOPIFY CLIENT FOR THE SHOPIFY QUERY"""

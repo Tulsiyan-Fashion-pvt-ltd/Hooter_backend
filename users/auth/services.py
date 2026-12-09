@@ -27,8 +27,7 @@ async def signup_user(user_data: dict) -> dict[str, str|int]:
         'email_lookup': create_hash(user_data.get('email').strip().lower()),
         'user_designation': user_data.get('designation').capitalize() if user_data.get('designation') else 'Admin',
     }
-
-    response = await mariadb.Write.signup_user(user_creds)
+    response = await mariadb.Client().insert.signup_user(user_creds)
     if response != 'ok':
         if response == 1062:
             return {'status': 'failed', "mesasge": "User already registered", 'code': 409} 
@@ -55,11 +54,11 @@ async def login_user_with_email(email: str, password: str) -> dict[str, dict| st
     if not Validate.email(email):
         return {'status': 'bad request', 'message': 'Invalid email', 'code': 401}
     
-    userid = await mariadb.Fetch.userid_by_email(email)
+    userid = await mariadb.Client().fetch.userid_by_email(email)
     if userid == None:
         return {'status': 'unauthorized', 'message': 'User not found with this email', 'code': 401}
 
-    hashed_password = await mariadb.Fetch.user_password(userid)
+    hashed_password = await mariadb.Client().fetch.user_password(userid)
     login_check = verify_hashed_password(password, hashed_password.get("user_password"))
 
     if login_check == True:

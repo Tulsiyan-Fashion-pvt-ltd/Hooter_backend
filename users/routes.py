@@ -1,5 +1,5 @@
 from quart import Blueprint
-from .authentication.api import auth
+from .auth.api import auth
 from .profile.api import profile
 
 

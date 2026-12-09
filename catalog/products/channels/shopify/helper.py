@@ -1,19 +1,24 @@
 from integrations.sales_channels.shopify.client import ShopifyGraphQLClient
+from integrations.sales_channels.shopify.utils import gid_to_id
 
 
 
-
-async def create_product(store_id: int, type_id: str, listing_data: dict, category_data: dict) -> str|int:
+async def create_product(store_id: int, type_id: str, listing_data: dict, category_data: dict) -> dict[str, int]:
     """Create product in shopify using shopify graphql admin api
     
     Returns:
-        product ID from shopify
+        product ID from shopify and variant_id from shopify for the product listing
     """
     query = """
         mutation createProductAsynchronous($productSet: ProductSetInput!, $synchronous: Boolean!) {
         productSet(synchronous: $synchronous, input: $productSet) {
             product {
                 id
+                variants(first:10){
+                    nodes {
+                      id
+                    }
+                }
             }
             userErrors {
                 field
@@ -32,16 +37,6 @@ async def create_product(store_id: int, type_id: str, listing_data: dict, catego
                 "status": "ACTIVE",
                 "tags": listing_data.get("tags").split(',') if listing_data.get('tags') else None,
                 "vendor": listing_data.get("vendor"),
-                "metafields": [
-                    {
-                        "namespace": "H0oter",
-                        "key": key,
-                        "value": str(category_data.get(key)),
-                        "type": "single_line_text_field"
-                    }
-                    for key in category_data.keys()
-                    if category_data.get(key)
-                ],
                 "productOptions": [
                     {
                     "name": "Title",
@@ -74,7 +69,7 @@ async def create_product(store_id: int, type_id: str, listing_data: dict, catego
             if response.get("productSet").get("userErrors") != []:
                 raise Exception({'message': 'Shopify product create failed', 'code': '39596a1b', 'error': response.get("productSet").get("userErrors")})
 
-            return response.get("productSet").get("product").get("id")
+            return {"product_id": gid_to_id(response.get("productSet").get("product").get("id")), "variant_id": gid_to_id(response.get("productSet").get("product").get('variants').get('nodes')[0].get('id'))}
 
     raise Exception({'message': 'Shopify product create failed', 'error': response, 'code': '7d4722a2'})
     

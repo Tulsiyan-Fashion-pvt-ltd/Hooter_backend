@@ -2,7 +2,7 @@ from quart import session
 from brand.auth.authorize import brand_access_required
 from brand.auth import mariadb
 from .utils import create_id
-from users.authentication.services import signup_user
+from users.auth.services import signup_user
 
 
 async def connect_brand(user_id: str) -> dict[str, str| int]:

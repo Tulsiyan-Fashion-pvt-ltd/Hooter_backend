@@ -18,6 +18,8 @@ from arq.connections import RedisSettings
 from arq import create_pool
 from types import SimpleNamespace
 from redis.asyncio import Redis
+import boto3
+from botocore.config import Config
 
 
 load_dotenv()  # Load environment variables from .env file
@@ -100,7 +102,19 @@ async def sql_connection_startup():
 
     mongo_client = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
     app.mongo = SimpleNamespace(client=mongo_client, db=mongo_client.get_default_database(), close=mongo_client.close)
-
+    app.s3 = boto3.client(
+        "s3",
+        endpoint_url=os.environ.get("HOOTERS3_ENDPOINT_URL"),  # MinIO
+        aws_access_key_id=os.environ.get("HOOTERS3_ACCESS_KEY_ID"),
+        aws_secret_access_key=os.environ.get("HOOTERS3_SECRET_ACCESS_KEY"),
+        region_name="us-east-1",
+        config=Config(
+            signature_version="s3v4",
+            s3={
+                "addressing_style": "path"
+            }
+        )
+    )
     
 
 
@@ -111,6 +125,7 @@ async def sql_connection_shutdown():
     await app.arq.aclose()
     await app.redis.aclose()
     await app.mongo.close()
+    await app.s3.close()
 
 
 
