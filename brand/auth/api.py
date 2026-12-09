@@ -53,7 +53,7 @@ async def register_entity() -> Response:
             return jsonify(brand_response), brand_returned_code
 
         if poc_data.get('self') == True:
-            user_data = await user_profile_maraidb.Fetch.user_details(session.get('user'))
+            user_data = await user_profile_maraidb.Client().fetch.user_details(session.get('user'))
             poc_data = {
                 "name": user_data.get('user_name'),
                 "number": user_data.get('phone_number'),
