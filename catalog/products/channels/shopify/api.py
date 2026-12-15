@@ -23,4 +23,4 @@ async def upload_product(store_id: str, usku_id: str):
         return {'status': 'successful', 'message': 'Product uploaded in shopify', 'shopify_product_id': product_id}, 200
     except Exception as e:
         print_exc()
-        return {'status': 'failed', 'error': str(e), 'message': 'Product upload failed', 'code': 'fdab7c28'}, 500
+        return {'status': 'failed', 'error': e.args[0], 'message': 'Product upload failed', 'code': 'fdab7c28'}, 500

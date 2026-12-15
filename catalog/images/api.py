@@ -20,7 +20,15 @@ from security_extensions import validate_csrf
 load_dotenv()
 
 images = Blueprint("images", __name__, url_prefix = "/images")
+
+
+from .channels.routes import images_channels
+
 images.register_blueprint(image_sse)
+images.register_blueprint(images_channels)
+
+
+
 
 
 @images.post("/<usku_id>")
@@ -32,7 +40,7 @@ async def upload_image(usku_id):
     '''VERIFY AND UPLOAD IMAGE'''
     files = await request.files
     form = await request.form
-    type_id = await productdb.Fetch().product_category_id(usku_id)
+    type_id = await productdb.Client().fetch.product_category_id(usku_id)
     type_id = type_id.get('value')
 
     try:
@@ -47,7 +55,7 @@ async def upload_image(usku_id):
 
     if type_id:
         try:
-            img_mandatory_keys = await categories_mongodb.Fetch.Attributes.Images(type_id).mandatory()
+            img_mandatory_keys = await categories_mongodb.Client().fetch.Attributes.Images(type_id).mandatory()
             
             '''upload need to check for all the mandatory keys whether provided or not'''
             if not Payload.check_required_payload(metadata, img_mandatory_keys):

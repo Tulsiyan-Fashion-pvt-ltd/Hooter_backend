@@ -8,7 +8,7 @@ async def get_connections(brand_id: str, ctx: dict | None = None):
     """
     # shopify = await shopify_account(brand_id)
     # return shopify[0],  200
-    connections = await mariadb.Fetch(ctx).brand_connections(brand_id)
+    connections = await mariadb.Client(ctx).fetch.brand_connections(brand_id)
 
     if connections.get('status') == 'failed':
         return {'status': 'failed', 'message': 'Could not fetch the brand connections'}, 500

@@ -140,5 +140,4 @@ if __name__ == "__main__":
         editor=True
     )
     
-    print('''>>>\nuse @login_required when the login is required and use\nfrom utils.prerequirements import login_required''', flush=True)
     app.run(debug=True, host='0.0.0.0', port=os.getenv('HOOTER_APPLICATION_PORT'))

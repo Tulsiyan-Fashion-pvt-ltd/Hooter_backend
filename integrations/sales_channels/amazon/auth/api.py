@@ -80,7 +80,7 @@ async def amazon_callback():
         return jsonify({"status": "error", "message": "Amazon did not return the required tokens"}), 400
 
     # Store encrypted refresh token in MariaDB
-    result = await mariadb.Write.add_store(
+    result = await mariadb.Client().insert.add_store(
         brand_id=session.get("brand"),
         selling_partner_id=selling_partner_id,
         refresh_token=refresh_token

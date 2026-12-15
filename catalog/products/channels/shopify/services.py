@@ -7,9 +7,9 @@ from . import mariadb
 async def upload_product(store_id: str, usku_id: str):
     sql = mariadb.Client()
     shopify_variants_sql_client = shopify_variants_sql.Client()
-    listing, type_id, category = await asyncio.gather(product_sql.Fetch().catalog_product(usku_id), 
-                                            product_sql.Fetch().product_category_id(usku_id),
-                                            product_mongo.Fetch().catalog_product(usku_id))
+    listing, type_id, category = await asyncio.gather(product_sql.Client().fetch.catalog_product(usku_id),
+                                            product_sql.Client().fetch.product_category_id(usku_id),
+                                            product_mongo.Client().fetch.catalog_product(usku_id))
 
     if 'ok' not in [type_id.get('status'), listing.get('status'), category.get('status')]:
         raise Exception({'status': 'failed', 'message': 'Failed to fetch product type ID', 'error': type_id.get('error')})

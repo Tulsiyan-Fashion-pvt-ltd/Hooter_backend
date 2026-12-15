@@ -32,7 +32,7 @@ async def authorize_flipkart():
 
 
     # Check whether this brand already has a Flipkart account.
-    existing_account = await mariadb.Fetch.get_account(brand_id)
+    existing_account = await mariadb.Client().fetch.get_account(brand_id)
 
     if existing_account:
         return jsonify({"status": "error", "message": "This brand already has a Flipkart account connected",}), 409
@@ -116,7 +116,7 @@ async def flipkart_callback():
         return jsonify({"status": "error", "message": "Flipkart returned invalid token expiry values"}), 502
 
     # Store the refresh token in MariaDB.
-    result = await mariadb.Write.add_account(
+    result = await mariadb.Client().insert.add_account(
         brand_id=brand_id,
         refresh_token=refresh_token,
         refresh_token_expires_in=refresh_token_expires_in,

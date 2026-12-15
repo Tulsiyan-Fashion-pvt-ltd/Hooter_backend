@@ -135,7 +135,7 @@ async def get_access_token(brand_id: str) -> str:
         return TokenEncryption.decrypt_token(cached_token)
 
     
-    account = await storedb.Fetch.get_account(brand_id)
+    account = await storedb.Client().fetch.get_account(brand_id)
     if not account:
         raise ValueError("No Flipkart account is connected to this brand")
     
@@ -162,7 +162,7 @@ async def get_access_token(brand_id: str) -> str:
     new_refresh_token = token_data.get("refresh_token")
     new_refresh_token_expires_in = token_data.get("refresh_token_expires_in")
     if new_refresh_token:
-        result = await mariadb.Write.update_tokens(
+        result = await mariadb.Client().update.tokens(
             brand_id=brand_id,
             refresh_token=new_refresh_token,
             refresh_token_expires_in=new_refresh_token_expires_in,

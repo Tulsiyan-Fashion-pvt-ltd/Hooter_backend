@@ -9,6 +9,7 @@ class Client:
     def __init__(self, ctx: dict|None = None):
         self.pool = ctx['pool'] if ctx is not None else current_app.pool
         self.insert = self.Insert(self)
+        self.fetch = self.Fetch(self)
 
 
     class Insert:
@@ -19,7 +20,7 @@ class Client:
             """Add product sync record
 
             Args:
-                :product(dict): 
+                :product(dict):
                     - product_id
                     - usku_id
                     - store_id
@@ -29,7 +30,7 @@ class Client:
                     async with connection.cursor(cursor=DictCursor) as cursor:
                         query = '''
                                 INSERT INTO shopify_listing(
-                                    product_id, 
+                                    product_id,
                                     usku_id,
                                     store_id
                                 )

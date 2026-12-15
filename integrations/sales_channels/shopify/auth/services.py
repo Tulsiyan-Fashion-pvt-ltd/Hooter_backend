@@ -85,7 +85,7 @@ async def exchange_token(brand_id: str, code: str|int, shopify_shop_name) -> dic
 
 
     '''save this access token in the db'''
-    sql_response = await shopify_store_db.Write().add_store(brand_id, shopify_shop_name, refresh_token, refresh_token_expires_in)
+    sql_response = await shopify_store_db.Client().insert.add_store(brand_id, shopify_shop_name, refresh_token, refresh_token_expires_in)
     if sql_response.get('status') == 'error':
         return {'status': 'failed', 'message': sql_response.get('error'), 'code': '28dfdc68'}, 500
     else:
@@ -113,7 +113,7 @@ async def get_access_token(store_id: str) -> str:
     """
     access_token = TokenEncryption.decrypt_token(await redis_cache.get(f'shopify:{store_id}:access_token'))
     if not access_token:
-        shopify_creds = await shopify_store_db.Fetch().store_creds(store_id)
+        shopify_creds = await shopify_store_db.Client().fetch.store_creds(store_id)
         if shopify_creds.get('error') or shopify_creds.get('refresh_token') == None:
             raise Exception({"status": "failed", "code": "cb7c80c8", "message": "Could not fetch refresh token from shopify store database"})
 
@@ -156,7 +156,7 @@ async def get_access_token(store_id: str) -> str:
                 raise Exception({'status': 'failed', 'message': 'Shopify refresh token exchange failed', 'code': 'a0569b58', 'error': json.loads(e.args[0]).get('error_description')})
 
         # UPDATE THE REFRESH TOKEN AND ADD ACCESS TOKEN TO THE DB AND CACHE ACCORDINGLY
-        update_response = await shopify_store_db.Write().update_refresh_token(store_id, refresh_token, refresh_token_expires_in)
+        update_response = await shopify_store_db.Client().update.refresh_token(store_id, refresh_token, refresh_token_expires_in)
         if update_response.get('status') == 'error':
             raise Exception({'status': 'failed', 'message': update_response.get('message'), 'code': '33c9f310'})
 

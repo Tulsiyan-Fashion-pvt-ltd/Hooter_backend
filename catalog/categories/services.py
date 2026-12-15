@@ -9,7 +9,7 @@ from utils import workbook
 
 @alru_cache(maxsize=128, ttl=900)
 async def top_level_categories():
-    categories = await mongodb.Fetch().top_level_categories()
+    categories = await mongodb.Client().fetch.top_level_categories()
     if categories.get('status') != 'ok':
         return {'status': 'failed', 'message': 'Could not fetch top level product categories', 'code': 'a70940b8'}, 500
 
@@ -18,7 +18,7 @@ async def top_level_categories():
 
 @alru_cache(maxsize=128, ttl=900)
 async def next_level_categories(id: str) -> list:
-    categories = await mongodb.Fetch().next_level_categories(id)
+    categories = await mongodb.Client().fetch.next_level_categories(id)
     if categories.get('status') != 'ok':
         return {'status': 'failed', 
                 'message': 'Could not fetch next level product categories', 
@@ -48,8 +48,8 @@ async def get_product_attributes(category_id: str, ctx: dict| None = None):
                 index 0 -> dict containing `"status"` and `"message"`
                 index 1 -> rest api status
     """
-    product_attributes = await asyncio.gather(mongodb.Fetch(ctx).listing_schema(), mongodb.Fetch(ctx).category_schema(category_id),
-                   mongodb.Fetch(ctx).image_schema(category_id))
+    product_attributes = await asyncio.gather(mongodb.Client(ctx).fetch.listing_schema(), mongodb.Client(ctx).fetch.category_schema(category_id),
+                   mongodb.Client(ctx).fetch.image_schema(category_id))
     
     # print(product_attributes)
     catalog_schema = product_attributes[0]
@@ -91,8 +91,8 @@ async def get_product_bulkupload_workbook(category_id, ctx: dict| None = None):
                 index 0 -> dict containing `status` and `message`
                 index 1 -> rest api status
     """
-    attributes = await asyncio.gather(mongodb.Fetch(ctx).listing_schema(), 
-                                          mongodb.Fetch(ctx).category_schema(category_id))
+    attributes = await asyncio.gather(mongodb.Client(ctx).fetch.listing_schema(),
+                                          mongodb.Client(ctx).fetch.category_schema(category_id))
 
 
     attributes = attributes[0].get("attributes") + attributes[1].get('attributes')

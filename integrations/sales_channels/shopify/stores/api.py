@@ -18,7 +18,7 @@ async def list_stores():
     """
     try:
         brand = session.get('brand')
-        brand_stores = await mariadb.Fetch().stores(brand)
+        brand_stores = await mariadb.Client().fetch.stores(brand)
 
         return jsonify({
             'status': 'success',
@@ -50,7 +50,7 @@ async def delete_store(store_id):
         if not user:
             return jsonify({'status': 'error', 'message': 'Unauthorized access'}), 401
 
-        result = await mariadb.Write().delete_store(store_id)
+        result = await mariadb.Client().delete.store(store_id)
 
         if result['status'] == 'error':
             return jsonify(result), 400
@@ -83,7 +83,7 @@ async def delete_store(store_id):
 #         if not user:
 #             return jsonify({'status': 'error', 'message': 'Unauthorized access'}), 401
 
-#         store = await shopify_storesdb.Fetch.get_store_by_id(store_id, user)
+#         store = await shopify_storesdb.Client().fetch.get_store_by_id(store_id, user)
 #         if not store:
 #             return jsonify({
 #                 'status': 'error',
@@ -142,7 +142,7 @@ async def delete_store(store_id):
 #         if not update_params:
 #             return jsonify({'status': 'error', 'message': 'No fields to update'}), 400
 
-#         result = await shopify_storesdb.Write.update_store(store_id, user, **update_params)
+#         result = await shopify_storesdb.Client().update.store(store_id, user, **update_params)
 
 #         if result['status'] == 'error':
 #             return jsonify(result), 400

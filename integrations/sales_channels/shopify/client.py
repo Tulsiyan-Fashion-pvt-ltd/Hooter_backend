@@ -22,7 +22,11 @@ load_dotenv()
 
 
 class ShopifyGraphQLClient:
-    """SHOPIFY CLIENT FOR THE SHOPIFY QUERY"""
+    """SHOPIFY CLIENT FOR THE SHOPIFY QUERY.
+
+    example:
+        `await ShopifyGraphQLClient(store_id).query(query, variables)`
+    """
     def __init__(self, store_id:int):
         self.store_id = store_id
         self.shop_name = None
@@ -45,10 +49,15 @@ class ShopifyGraphQLClient:
             }
             async with session.post(self.endpoint, json=payload, headers=self.headers) as response:
                 response.raise_for_status()
-                return await response.json()
+                data = await response.json()
+                if data.get('error'):
+                    raise Exception(data.get('error'))
+                if not data.get('data'):
+                    raise Exception(data)
+                return data.get('data')
 
 
     async def get_store_credentials(self):
-        self.shop_name = await mariadb.Fetch().shope_name(self.store_id)
+        self.shop_name = await mariadb.Client().fetch.shope_name(self.store_id)
         self.access_token = await get_access_token(self.store_id)
         return

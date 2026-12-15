@@ -6,6 +6,7 @@ class Client:
     def __init__(self, ctx:dict|None=None):
         self.pool = ctx['pool'] if ctx is not None else current_app.pool
         self.insert = self.Insert(self)
+        self.fetch = self.Fetch(self)
 
 
     class Insert:
@@ -22,7 +23,7 @@ class Client:
             '''
             async with self.pool.acquire() as connection:
                 async with connection.cursor() as cursor:
-                    query = '''INSERT INTO 
+                    query = '''INSERT INTO
                                     shopify_product_variants(
                                         variant_id, usku_id, product_id
                                     )
@@ -44,7 +45,7 @@ class Client:
             '''
             async with self.pool.acquire() as connection:
                 async with connection.cursor() as cursor:
-                    query = '''INSERT INTO 
+                    query = '''INSERT INTO
                                     shopify_product_variants(
                                         variant_id, usku_id, product_id
                                     )
@@ -55,7 +56,16 @@ class Client:
                                     variant_obj.get('variant_id'),
                                     variant_obj.get('usku_id'),
                                     variant_obj.get('product_id')
-                                ) 
+                                )
                                 for variant_obj in variants_obj
                               ]
                     await cursor.executemany(query, values)
+
+
+    class Fetch:
+        def __init__(self, parent):
+            self.pool = parent.pool
+
+
+        async def variant_id(usku_id:str, shopify_product_id:int):
+            ...

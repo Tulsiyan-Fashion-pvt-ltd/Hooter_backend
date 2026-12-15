@@ -36,7 +36,7 @@ async def upload_profile_image_task(brand_id: str, image_path: Path, ctx: dict |
     suffix = ".webp"
     s3_image_key = f"{_brand_image_root_key}/{brand_id}{suffix}"
     task_response = await asyncio.gather(asyncio.to_thread(s3.upload_object, _brand_image_bucket, s3_image_key, file=compressed_image_file),
-                         mariadb.Write(ctx).profile_img_key(brand_id, s3_image_key))
+                         mariadb.Client(ctx).insert.profile_img_key(brand_id, s3_image_key))
 
     [s3_response, sql_response] = task_response
 
@@ -46,7 +46,7 @@ async def upload_profile_image_task(brand_id: str, image_path: Path, ctx: dict |
         await s3.delete_object(_brand_image_bucket, s3_image_key)  # optimistic deletion
         return {'status': 'failed', 'message': 'Could not upload the profile image', 'code': 'd9d560e3'}, 500
     elif s3_response != "ok":
-        await mariadb.Write(ctx).delete_profile_img_key(brand_id)        # optimistic deletion
+        await mariadb.Client(ctx).delete.profile_img_key(brand_id)        # optimistic deletion
         return {'status': 'failed', 'message': 'Could not upload the profile image', 'code': 'b6dc22f7'}, 500
     else:
         return {'status': 'successful', 'message': 'Uploaded successfully'}, 200
@@ -63,7 +63,7 @@ async def get_brand_profile(brand_id: str, ctx: dict | None = None) -> tuple[dic
     Returns:
         tuple with dict object and rest status api code
     """
-    response = await mariadb.Fetch(ctx).brand_profile(brand_id)
+    response = await mariadb.Client(ctx).fetch.brand_profile(brand_id)
     if not response:
         return {'status': 'failed', 'message': 'Unexpected error'}, 500
     elif response.get('error'):
