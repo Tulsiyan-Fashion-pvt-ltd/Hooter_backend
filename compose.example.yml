@@ -106,7 +106,17 @@ services:
     build: .
     # networks:
     #   hooter-network:
+    volumes:
+      - .:/app
+    depends_on:
+      - mongodb
+      - mariadb
+      - minio
+      - redis
+    env_file:
+      - .env
     command: arq arq_worker.WorkerSettings
+    restart: unless-stopped
 
   hooter:
     build: .

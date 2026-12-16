@@ -7,6 +7,7 @@ from config import _allow_max_records_per_page
 from os import getenv
 from dotenv import load_dotenv
 from .helper import clean_weight, remove_all_whitespaces_from_tags
+from utils.text import Format
 
 load_dotenv()
 
@@ -17,6 +18,8 @@ class Client:
         self.update = self.Update(self)
         self.delete = self.Delete(self)
         self.fetch = self.Fetch(self)
+
+
 
     class Insert:
         def __init__(self, parent):
@@ -55,7 +58,7 @@ class Client:
                                             (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                                         '''
 
-                        catalog_values = (product.get("usku_id"), product.get("product_title"), product.get("product_desc"),
+                        catalog_values = (product.get("usku_id"), Format.natural(product.get("product_title")), Format.natural(product.get("product_desc")),
                                           product.get("price", 0.00), product.get("compared_price", 0.00), product.get("purchasing_cost", 0.00),
                                           product.get("vendor"), product.get("ean"), product.get("hsn"), product.get("gtin"),
                                           product.get("upc"), product.get("isbn"),
@@ -63,6 +66,8 @@ class Client:
                                           product.get("brand_name"), remove_all_whitespaces_from_tags(product.get('tags')))
 
                         await cursor.execute(catalog_query, catalog_values)
+
+
                         await connection.commit()
                         return {"error": None}
 
@@ -98,7 +103,7 @@ class Client:
                                             (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                                         '''
 
-                        catalog_values = [(product.get("usku_id"), product.get("product_title"), product.get("product_desc"),
+                        catalog_values = [(product.get("usku_id"), Format.natural(product.get("product_title")), Format.natural(product.get("product_desc")),
                                           product.get("price", 0.00), product.get("compared_price", 0.00), product.get("purchasing_cost", 0.00),
                                           product.get("vendor"), product.get("ean"), product.get("hsn"), product.get("gtin"),
                                           product.get("upc"), product.get("isbn"),
@@ -142,6 +147,8 @@ class Client:
                 except Exception as e:
                     print(f"error encountered while updating the catalog status as completed\n{e}")
                     return {"error": e.args[0]}
+
+                
         async def catalog(self, usku_id: str, listing_attributes: dict):
             pool = self.pool
             async with pool.acquire() as connection:
@@ -162,7 +169,7 @@ class Client:
                                 await cursor.execute(sku_query, sku_value)
                             else:
                                 formated_filtered_attributes.append(f"{key} = %s")
-                                filtered_values.append(listing_attributes.get(key))
+                                filtered_values.append(listing_attributes.get(key) if listing_attributes.get(key) not in ['product_desc', 'product_title'] else Format.natural(listing_attributes.get(key)))
 
                         query = f'''
                             UPDATE catalog

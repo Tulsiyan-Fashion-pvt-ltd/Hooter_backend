@@ -25,7 +25,7 @@ async def store_temp_error_excel_sheet(sheet: BytesIO) -> str:
 
 
 def clean_weight(value):
-    '''Tiny function to cleant he weight value issue'''
+    '''Tiny function to clean the weight value issue'''
     if isinstance(value, str):
         value = value.strip().lower().removesuffix("kg").strip()
         return float(value) if value else None

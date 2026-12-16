@@ -3,7 +3,7 @@ import secrets
 from urllib.parse import urlencode
 import aiohttp
 from utils.encryption import TokenEncryption
-from ..stores.mariadb import Fetch
+from ..stores import mariadb as stores_sql
 import redis_cache
 
 
@@ -42,7 +42,7 @@ async def exchange_token(code):
 async def get_access_token(brand_id: str, selling_partner_id: str) -> str:
     """Get a cached Amazon access token or refresh it using MariaDB credentials."""
 
-    store = await Fetch.get_store(brand_id, selling_partner_id)
+    store = await stores_sql.Client().fetch.get_store(brand_id, selling_partner_id)
     if not store:
         raise RuntimeError("Amazon store connection not found")
 

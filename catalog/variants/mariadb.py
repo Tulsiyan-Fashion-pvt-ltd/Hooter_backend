@@ -16,11 +16,13 @@ class Client:
         self.insert = self.Insert(self)
         self.fetch = self.Fetch(self)
 
+
     class Insert:
         def __init__(self, parent):
             self.pool = parent.pool
 
-        async def variants(self, parent_usku_id: str, usku_ids: list) -> dict[str, str|int]:
+
+        async def variants(self, product_id: str, usku_ids: list) -> dict[str, str|int]:
             """
             Relate multiple proucts for a specific variant ID
 
@@ -33,44 +35,43 @@ class Client:
             """
             pool = self.pool
             async with pool.acquire() as connection:
-                await connection.begin()
-                try:
-                    async with connection.cursor(cursor=DictCursor) as cursor:
-                        query = '''SELECT variant_id
-                                    FROM product_variants
-                                    WHERE usku_id = %s'''
-                        values = (parent_usku_id, )
-                        await cursor.execute(query, values)
-                        variant_id = await cursor.fetchone()
+                async with connection.cursor(cursor=DictCursor) as cursor:
+                    query = '''
+                    INSERT INTO
+                        product_variants(product_id, usku_id)
+                    VALUES
+                        (%s, %s)
+                    '''
+                    values = [(product_id, usku_id) for usku_id in usku_ids]
+                    await cursor.executemany(query, values)
+                    await connection.commit()
 
-                        if not variant_id:
-                            variant_id = helper.create_variant_id()
-                            usku_ids.append(parent_usku_id) # if the parent isn't already there then add the parent too for linking
-                        else:
-                            variant_id = variant_id.get('variant_id')
 
-                        query = '''
-                        INSERT INTO
-                            product_variants(variant_id, usku_id)
-                        VALUES
-                            (%s, %s)
-                        '''
-                        values = [(variant_id, usku_id) for usku_id in usku_ids]
-                        await cursor.executemany(query, values)
-                        await connection.commit()
-
-                        return {'status': 'ok', 'value': variant_id}
-                except Exception as e:
-                    await connection.rollback()
-                    print(f"error encountered while adding variants for id", e)
-                    return {'status': 'failed', "error": e.args[0]}
+        async def product(self, usku_id: str, product_id):
+            """
+            Register product for into product_variants table and get product_id
+            """
+            async with self.pool.acquire() as connection:
+                async with connection.cursor() as cursor:
+                    query = '''
+                            INSERT INTO
+                                product_variants(
+                                    product_id,
+                                    usku_id
+                                )
+                            VALUES(%s, %s)
+                            '''
+                    values = (product_id, usku_id)
+                    await cursor.execute(query, values)
+                    return cursor.lastrowid
+       
 
 
     class Fetch:
         def __init__(self, parent):
             self.pool = parent.pool
 
-        async def variant_id(self, usku_id: str) -> dict[str, str|int]:
+        async def product_id(self, usku_id: str) -> dict[str, str|int]:
             """
             Fetches the variant Id for the given USKU ID
 
@@ -85,7 +86,7 @@ class Client:
                 try:
                     async with connection.cursor(cursor=DictCursor) as cursor:
                         query = '''
-                                SELECT variant_id
+                                SELECT product_id
                                 FROM product_variants
                                 WHERE usku_id = %s
                                 '''
@@ -118,7 +119,7 @@ class Client:
                         query = '''
                                 SELECT COUNT(usku_id) as count
                                 FROM product_variants
-                                WHERE variant_id = (SELECT variant_id
+                                WHERE product_id = (SELECT product_id
                                     FROM product_variants
                                     WHERE usku_id = %s)
                                 '''
@@ -158,7 +159,7 @@ class Client:
                             image_urls
                             ON image_urls.image_id = images.id
                             AND image_urls.image_variation='low_resol_webp'
-                        where variants.variant_id = (SELECT variant_id FROM product_variants WHERE usku_id = %s)'''
+                        where variants.product_id = (SELECT product_id FROM product_variants WHERE usku_id = %s)'''
 
                         value = (usku_id, )
                         await cursor.execute(query, value)
