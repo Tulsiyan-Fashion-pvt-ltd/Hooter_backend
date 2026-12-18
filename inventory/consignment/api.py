@@ -1,4 +1,4 @@
-from quart import Blueprint, jsonify, request, session
+from quart import Blueprint, jsonify, request, session, abort
 from utils.prerequirements import login_required, brand_required
 from security_extensions import validate_csrf
 from . import services
@@ -12,42 +12,68 @@ consignment = Blueprint("consignment", __name__, url_prefix="/consignment")
 @brand_required
 async def get_consignment_count():
     response = await services.get_consignment_count(session.get("brand"))
-    return jsonify(response[0]), response[1]
+    return jsonify(response)
 
 
 @consignment.get("")
-@consignment_api_access_required
 @login_required
 @brand_required
+@consignment_api_access_required
 async def get_consignment():
-    args = request.args
-    consignment_id = args.get("id")
-    condition = args.get("type")
+    consignment_id = request.args.get("id")
+    condition = request.args.get("type")
 
-    response = await services.get_consignment(session.get("brand"), condition, consignment_id)
-    return jsonify(response[0]), response[1]
+    response = await services.get_consignment(
+        session.get("brand"), condition, consignment_id
+    )
+    return jsonify(response)
 
 
 @consignment.post("")
-@validate_csrf
 @login_required
 @brand_required
+@validate_csrf
 async def create_consignment():
+    if not request.is_json:
+        abort(400, description="JSON payload is required")
+
     payload = await request.get_json()
 
-    response = await services.create_consignment(session.get("brand"), payload)
-    return jsonify(response[0]), response[1]
+    if not isinstance(payload, dict):
+        abort(400, description="Invalid consignment payload")
+
+    response = await services.create_consignment(
+        session.get("brand"), payload
+    )
+    return jsonify(response)
 
 
 @consignment.put("")
-@consignment_api_access_required
-@validate_csrf
 @login_required
 @brand_required
+@consignment_api_access_required
+@validate_csrf
 async def update_consignment():
     consignment_id = request.args.get("id")
     update_type = request.args.get("type")
+
+    if not consignment_id:
+        abort(400, description="Consignment ID is required")
+
+    if update_type not in ("receive", "grn"):
+        abort(400, description="Invalid update type. Use receive or grn")
+
+    if not request.is_json:
+        abort(400, description="JSON payload is required")
+
     payload = await request.get_json()
 
-    response = await services.update_consignment(session.get("brand"), consignment_id, update_type, payload)
-    return jsonify(response[0]), response[1]
+    if not isinstance(payload, dict):
+        abort(400, description="Invalid consignment payload")
+
+    payload["consignment_id"] = consignment_id
+
+    response = await services.update_consignment(
+        session.get("brand"), consignment_id, update_type, payload
+    )
+    return jsonify(response)

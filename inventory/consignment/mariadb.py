@@ -1,265 +1,517 @@
 from quart import current_app
 from asyncmy.cursors import DictCursor
 from datetime import datetime
+from traceback import print_exc
 
 
 class Write:
-    """Create a consignment and its related records."""
+    """Create consignment and related records."""
 
-    def __init__(self, ctx: dict | None = None):
-        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+    @staticmethod
+    async def consignment(data: dict, brand_id: str) -> dict:
+        """Create a consignment with multiple products and shipment details."""
 
-    async def consignment(self, data: dict, brand_id: str) -> str:
-        """
-        Creates a consignment with its product and shipment details.
+        conn = None
 
-        Args:
-            data: supplier_id, warehouse_id, tracking_no,
-                  usku_ids and shipment
-            brand_id: Brand ID from the authenticated session.
+        try:
+            if not isinstance(data, dict):
+                raise ValueError("Invalid consignment payload")
 
-        Returns:
-            consignment_id or "error"
-        """
-        pool = self.pool
+            items = data.get("usku_ids")
 
-        async with pool.acquire() as connection:
-            await connection.begin()
-            try:
-                async with connection.cursor() as cursor:
+            if not isinstance(items, dict) or not items:
+                raise ValueError("At least one product is required")
 
-                    items = data.get("usku_ids", {})
+            if not data.get("supplier_id") or not data.get("warehouse_id"):
+                raise ValueError("Supplier and warehouse are required")
 
-                    if not isinstance(items, dict) or len(items) != 1:
-                        raise ValueError("Exactly one product is supported by the current schema")
+            shipment = data.get("shipment")
 
-                    usku_id, item = next(iter(items.items()))
+            if shipment is not None and not isinstance(shipment, dict):
+                raise ValueError("Invalid shipment payload")
 
-                    query = """
+            for usku_id, item in items.items():
+                if not isinstance(item, dict):
+                    raise ValueError(f"Invalid product payload for {usku_id}")
+
+                expected_qtt = item.get("expected_qtt")
+
+                if (
+                    not isinstance(expected_qtt, int)
+                    or isinstance(expected_qtt, bool)
+                    or expected_qtt <= 0
+                ):
+                    raise ValueError(
+                        f"Invalid expected quantity for {usku_id}"
+                    )
+
+            pool = current_app.pool
+
+            async with pool.acquire() as conn:
+                await conn.begin()
+
+                async with conn.cursor(cursor=DictCursor) as cursor:
+
+                    # Check whether all products belong to the brand.
+                    usku_ids = list(items.keys())
+                    placeholders = ", ".join(["%s"] * len(usku_ids))
+
+                    await cursor.execute(
+                        f"""
+                        SELECT usku_id
+                        FROM usku_record
+                        WHERE brand_id = %s
+                        AND usku_id IN ({placeholders})
+                        """,
+                        (brand_id, *usku_ids)
+                    )
+
+                    valid_products = {
+                        row["usku_id"] for row in await cursor.fetchall()
+                    }
+
+                    if valid_products != set(usku_ids):
+                        raise ValueError("Invalid product for this brand")
+
+                    # Create consignment.
+                    await cursor.execute(
+                        """
                         INSERT INTO consignment (
                             brand_id, supplier_id, warehouse_id, tracking_no
                         )
                         VALUES (%s, %s, %s, %s)
-                    """
-                    values = (
-                        brand_id,
-                        data.get("supplier_id"),
-                        data.get("warehouse_id"),
-                        data.get("tracking_no")
+                        """,
+                        (
+                            brand_id,
+                            data["supplier_id"],
+                            data["warehouse_id"],
+                            data.get("tracking_no")
+                        )
                     )
-                    await cursor.execute(query, values)
 
                     consignment_id = cursor.lastrowid
 
-                    query = """
+                    # Prepare all product records.
+                    values = []
+
+                    for usku_id, item in items.items():
+                        values.append((
+                            consignment_id,
+                            usku_id,
+                            item.get("po"),
+                            item["expected_qtt"],
+                            0,
+                            0,
+                            0,
+                            item.get("rejection_remarks"),
+                            item.get("qc_notes"),
+                            item.get("uom", "EA"),
+                            item.get("batch_num"),
+                            item.get("expiry_date")
+                        ))
+
+                    # Insert multiple products.
+                    await cursor.executemany(
+                        """
                         INSERT INTO consignment_items (
                             consignment_id, usku_id, po,
                             expected_qtt, received_qtt,
-                            accepted, rejected, uom,
-                            batch_num, expiry_date
+                            accepted, rejected, rejection_remarks,
+                            qc_notes, uom, batch_num, expiry_date
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """
-                    values = (
-                        consignment_id,
-                        usku_id,
-                        item.get("po"),
-                        item.get("expected_qtt"),
-                        0,
-                        0,
-                        0,
-                        item.get("uom", "EA"),
-                        item.get("batch_num"),
-                        item.get("expiry_date")
+                        VALUES (
+                            %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s
+                        )
+                        """,
+                        values
                     )
-                    await cursor.execute(query, values)
 
-                    shipment = data.get("shipment")
-
-                    if shipment:
-                        query = """
+                    # Insert shipment details if provided.
+                    if shipment is not None:
+                        await cursor.execute(
+                            """
                             INSERT INTO consignment_shipment (
                                 consignment_id, vehicle_no, transporter,
                                 delivery_challan_no,
                                 expected_delivery_date, arrival_date
                             )
                             VALUES (%s, %s, %s, %s, %s, %s)
-                        """
-                        values = (
-                            consignment_id,
-                            shipment.get("vehicle_no"),
-                            shipment.get("transporter"),
-                            shipment.get("delivery_challan_no"),
-                            shipment.get("expected_delivery_date"),
-                            shipment.get("arrival_date")
+                            """,
+                            (
+                                consignment_id,
+                                shipment.get("vehicle_no"),
+                                shipment.get("transporter"),
+                                shipment.get("delivery_challan_no"),
+                                shipment.get("expected_delivery_date"),
+                                shipment.get("arrival_date")
+                            )
                         )
-                        await cursor.execute(query, values)
 
-                    await connection.commit()
-                    return str(consignment_id)
+                await conn.commit()
 
-            except Exception as e:
-                await connection.rollback()
-                print(f"Error encountered while creating consignment\n{e}")
-                return "error"
+            return {
+                "status": "successful",
+                "message": "Consignment created successfully",
+                "consignment_id": consignment_id
+            }
+
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+
+            print(f"Error creating consignment: {e}")
+            print_exc()
+
+            return {
+                "status": "failed",
+                "error": e.args
+            }
 
 
 class Update:
-    """Update consignment receiving details and create its GRN."""
+    """Update consignment and GRN records."""
 
-    def __init__(self, ctx: dict | None = None):
-        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+    @staticmethod
+    async def consignment(data: dict, brand_id: str) -> dict:
+        """Update received, accepted and rejected quantities."""
 
-    async def consignment(self, data: dict, brand_id: str) -> str:
-        """
-        Updates received quantities, stock and GRN details.
+        conn = None
 
-        Returns:
-            GRN number, "not allowed", or "error"
-        """
-        pool = self.pool
+        try:
+            if not isinstance(data, dict):
+                raise ValueError("Invalid consignment payload")
 
-        async with pool.acquire() as connection:
-            await connection.begin()
-            try:
-                async with connection.cursor(cursor=DictCursor) as cursor:
+            consignment_id = data.get("consignment_id")
+            items = data.get("usku_ids")
 
-                    consignment_id = data.get("consignment_id")
-                    status = data.get("status")
+            if not consignment_id:
+                raise ValueError("Consignment ID is required")
 
-                    if status not in (
-                        "created", "pending", "completed",
-                        "cancelled", "draft"
-                    ):
-                        raise ValueError("Invalid consignment status")
+            if not isinstance(items, dict) or not items:
+                raise ValueError("At least one product is required")
 
-                    query = """
+            pool = current_app.pool
+
+            async with pool.acquire() as conn:
+                await conn.begin()
+
+                async with conn.cursor(cursor=DictCursor) as cursor:
+
+                    # Check consignment belongs to the brand.
+                    await cursor.execute(
+                        """
                         SELECT consignment_status
                         FROM consignment
-                        WHERE consignment_id = %s AND brand_id = %s
+                        WHERE consignment_id = %s
+                        AND brand_id = %s
                         FOR UPDATE
-                    """
-                    values = (consignment_id, brand_id)
-                    await cursor.execute(query, values)
-                    previous = await cursor.fetchone()
+                        """,
+                        (consignment_id, brand_id)
+                    )
 
-                    if not previous:
-                        return "not found"
+                    consignment = await cursor.fetchone()
 
-                    if previous.get("consignment_status") in (
+                    if not consignment:
+                        raise ValueError("Consignment not found")
+
+                    if consignment["consignment_status"] in (
                         "completed", "cancelled"
                     ):
-                        await connection.rollback()
-                        return "not allowed"
+                        raise ValueError("Consignment cannot be updated")
 
-                    query = """
-                        UPDATE consignment
-                        SET consignment_status = %s
-                        WHERE consignment_id = %s AND brand_id = %s
-                    """
-                    values = (status, consignment_id, brand_id)
-                    await cursor.execute(query, values)
+                    usku_ids = list(items.keys())
+                    placeholders = ", ".join(["%s"] * len(usku_ids))
 
-                    for unit in data.get("usku_ids", []):
+                    # Fetch and lock existing product records.
+                    await cursor.execute(
+                        f"""
+                        SELECT usku_id, expected_qtt,
+                               received_qtt, accepted, rejected
+                        FROM consignment_items
+                        WHERE consignment_id = %s
+                        AND usku_id IN ({placeholders})
+                        FOR UPDATE
+                        """,
+                        (consignment_id, *usku_ids)
+                    )
 
-                        received = unit.get("received", 0)
-                        rejected = unit.get("rejected", 0)
+                    products = {
+                        row["usku_id"]: row
+                        for row in await cursor.fetchall()
+                    }
 
-                        if received < 0 or rejected < 0 or rejected > received:
-                            raise ValueError("Invalid received/rejected quantity")
+                    if set(products) != set(usku_ids):
+                        raise ValueError("Invalid consignment product")
+
+                    values = []
+
+                    for usku_id, item in items.items():
+
+                        if not isinstance(item, dict):
+                            raise ValueError(
+                                f"Invalid product payload for {usku_id}"
+                            )
+
+                        received = item.get("received", 0)
+                        rejected = item.get("rejected", 0)
+
+                        if (
+                            not isinstance(received, int)
+                            or isinstance(received, bool)
+                            or not isinstance(rejected, int)
+                            or isinstance(rejected, bool)
+                            or received < 0
+                            or rejected < 0
+                            or rejected > received
+                        ):
+                            raise ValueError(
+                                f"Invalid received/rejected quantity for {usku_id}"
+                            )
+
+                        product = products[usku_id]
+
+                        if (
+                            product["received_qtt"] + received
+                            > product["expected_qtt"]
+                        ):
+                            raise ValueError(
+                                f"Received quantity exceeds expected quantity for {usku_id}"
+                            )
 
                         accepted = received - rejected
 
-                        query = """
-                            UPDATE consignment_items
-                            SET received_qtt = received_qtt + %s,
-                                accepted = accepted + %s,
-                                rejected = rejected + %s
-                            WHERE consignment_id = %s AND usku_id = %s
+                        values.append((
+                            received,
+                            accepted,
+                            rejected,
+                            item.get("rejection_remarks"),
+                            consignment_id,
+                            usku_id
+                        ))
+
+                    # Update all product quantities.
+                    await cursor.executemany(
                         """
-                        values = (
-                            received, accepted, rejected,
-                            consignment_id, unit.get("usku_id")
+                        UPDATE consignment_items
+                        SET received_qtt = received_qtt + %s,
+                            accepted = accepted + %s,
+                            rejected = rejected + %s,
+                            rejection_remarks = COALESCE(
+                                %s, rejection_remarks
+                            )
+                        WHERE consignment_id = %s
+                        AND usku_id = %s
+                        """,
+                        values
+                    )
+
+                    # Update consignment status if provided.
+                    status = data.get("status")
+
+                    if status:
+                        if status not in (
+                            "created", "pending", "completed",
+                            "cancelled", "draft"
+                        ):
+                            raise ValueError("Invalid consignment status")
+
+                        await cursor.execute(
+                            """
+                            UPDATE consignment
+                            SET consignment_status = %s
+                            WHERE consignment_id = %s
+                            AND brand_id = %s
+                            """,
+                            (status, consignment_id, brand_id)
                         )
-                        await cursor.execute(query, values)
 
-                        if cursor.rowcount == 0:
-                            raise ValueError("Consignment item not found")
+                await conn.commit()
 
-                        query = """
-                            UPDATE catalog
-                            JOIN usku_record AS u
-                                ON catalog.usku_id = u.usku_id
-                            SET catalog.product_stock =
-                                catalog.product_stock + %s
-                            WHERE catalog.usku_id = %s
-                              AND u.brand_id = %s
+            return {
+                "status": "successful",
+                "message": "Consignment updated successfully"
+            }
+
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+
+            print(f"Error updating consignment: {e}")
+            print_exc()
+
+            return {
+                "status": "failed",
+                "error": e.args
+            }
+
+    @staticmethod
+    async def grn(data: dict, brand_id: str) -> dict:
+        """Confirm GRN and update inventory stock."""
+
+        conn = None
+
+        try:
+            if not isinstance(data, dict):
+                raise ValueError("Invalid GRN payload")
+
+            consignment_id = data.get("consignment_id")
+            grn = data.get("grn")
+
+            if not consignment_id:
+                raise ValueError("Consignment ID is required")
+
+            if not isinstance(grn, dict):
+                raise ValueError("GRN details are required")
+
+            inspection_status = grn.get("inspection_status")
+
+            if inspection_status not in ("passed", "failed", "partial"):
+                raise ValueError("Invalid GRN inspection status")
+
+            pool = current_app.pool
+
+            async with pool.acquire() as conn:
+                await conn.begin()
+
+                async with conn.cursor(cursor=DictCursor) as cursor:
+
+                    # Verify consignment and get its warehouse.
+                    await cursor.execute(
                         """
-                        values = (accepted, unit.get("usku_id"), brand_id)
-                        await cursor.execute(query, values)
+                        SELECT warehouse_id, consignment_status
+                        FROM consignment
+                        WHERE consignment_id = %s
+                        AND brand_id = %s
+                        FOR UPDATE
+                        """,
+                        (consignment_id, brand_id)
+                    )
 
-                    grn = data.get("grn", {})
-                    inspection_status = grn.get("inspection_status")
+                    consignment = await cursor.fetchone()
 
-                    if inspection_status not in ("passed", "failed", "partial"):
-                        raise ValueError("Invalid GRN inspection status")
+                    if not consignment:
+                        raise ValueError("Consignment not found")
 
+                    if consignment["consignment_status"] in (
+                        "completed", "cancelled"
+                    ):
+                        raise ValueError("Consignment cannot be confirmed")
+
+                    # Get accepted quantities for all products.
+                    await cursor.execute(
+                        """
+                        SELECT usku_id, accepted
+                        FROM consignment_items
+                        WHERE consignment_id = %s
+                        """,
+                        (consignment_id,)
+                    )
+
+                    products = await cursor.fetchall()
+
+                    if not products:
+                        raise ValueError("No products found in consignment")
+
+                    # Generate GRN number.
                     grn_number = (
                         f"GRN-{datetime.now().year}-{consignment_id}"
                     )
 
-                    query = """
+                    # Insert GRN.
+                    await cursor.execute(
+                        """
                         INSERT INTO grn (
                             consignment_id, grn_number,
                             inspection_status, remarks,
                             received_by, approved_by
                         )
                         VALUES (%s, %s, %s, %s, %s, %s)
-                        ON DUPLICATE KEY UPDATE
-                            inspection_status = VALUES(inspection_status),
-                            remarks = VALUES(remarks),
-                            received_by = VALUES(received_by),
-                            approved_by = VALUES(approved_by)
-                    """
-                    values = (
-                        consignment_id,
-                        grn_number,
-                        inspection_status,
-                        grn.get("remarks"),
-                        grn.get("received_by"),
-                        grn.get("approved_by")
+                        """,
+                        (
+                            consignment_id,
+                            grn_number,
+                            inspection_status,
+                            grn.get("remarks"),
+                            grn.get("received_by"),
+                            grn.get("approved_by")
+                        )
                     )
-                    await cursor.execute(query, values)
 
-                    await connection.commit()
-                    return grn_number
+                    # Only a passed GRN adds accepted quantities to stock.
+                    if inspection_status == "passed":
 
-            except Exception as e:
-                await connection.rollback()
-                print(
-                    f"Error encountered while updating consignment "
-                    f"for brand {brand_id}\n{e}"
-                )
-                return "error"
+                        stock_values = [
+                            (
+                                consignment["warehouse_id"],
+                                product["usku_id"],
+                                product["accepted"]
+                            )
+                            for product in products
+                            if product["accepted"] > 0
+                        ]
+
+                        if stock_values:
+                            await cursor.executemany(
+                                """
+                                INSERT INTO master_inventory (
+                                    warehouse_id, usku_id, stock, status
+                                )
+                                VALUES (%s, %s, %s, 'active')
+                                ON DUPLICATE KEY UPDATE
+                                    stock = stock + VALUES(stock),
+                                    status = 'active'
+                                """,
+                                stock_values
+                            )
+
+                        # A passed GRN completes the consignment.
+                        await cursor.execute(
+                            """
+                            UPDATE consignment
+                            SET consignment_status = 'completed'
+                            WHERE consignment_id = %s
+                            AND brand_id = %s
+                            """,
+                            (consignment_id, brand_id)
+                        )
+
+                await conn.commit()
+
+            return {
+                "status": "successful",
+                "message": "GRN confirmed successfully",
+                "grn_number": grn_number
+            }
+
+        except Exception as e:
+            if conn:
+                await conn.rollback()
+
+            print(f"Error confirming GRN: {e}")
+            print_exc()
+
+            return {
+                "status": "failed",
+                "error": e.args
+            }
 
 
 class Fetch:
     """Fetch consignment records and counts."""
 
-    def __init__(self, ctx: dict | None = None):
-        self.pool = ctx["pool"] if ctx is not None else current_app.pool
+    @staticmethod
+    async def consignment_count(brand_id: str) -> dict:
+        """Fetch consignment counts for a brand."""
 
-    async def consignment_count(self, brand_id: str) -> dict:
-        """
-        Returns the consignment counts for a brand.
-        """
-        pool = self.pool
+        try:
+            pool = current_app.pool
 
-        async with pool.acquire() as connection:
-            try:
-                async with connection.cursor(cursor=DictCursor) as cursor:
+            async with pool.acquire() as conn:
+                async with conn.cursor(cursor=DictCursor) as cursor:
 
-                    query = """
+                    await cursor.execute(
+                        """
                         SELECT
                             COUNT(consignment_id) AS total,
                             COUNT(CASE WHEN consignment_status = 'completed'
@@ -274,50 +526,53 @@ class Fetch:
                                 THEN 1 END) AS cancelled
                         FROM consignment
                         WHERE brand_id = %s
-                    """
-                    values = (brand_id,)
-                    await cursor.execute(query, values)
-                    result = await cursor.fetchone()
+                        """,
+                        (brand_id,)
+                    )
 
-                    return result if result else None
+                    return await cursor.fetchone()
 
-            except Exception as e:
-                print(
-                    f"Error encountered while fetching consignment "
-                    f"count for {brand_id}\n{e}"
-                )
-                return "error"
+        except Exception as e:
+            print(f"Error fetching consignment count: {e}")
+            print_exc()
+            return {"error": e.args}
 
+    @staticmethod
     async def consignment(
-        self, condition: str = None,
-        brand_id: str = None, consignment_id: str = None
+        condition: str = None,
+        brand_id: str = None,
+        consignment_id: str = None
     ):
-        """
-        Fetches a particular consignment or lists consignments
-        belonging to a brand.
-        """
-        pool = self.pool
+        """Fetch a consignment or list consignments for a brand."""
 
-        async with pool.acquire() as connection:
-            try:
-                async with connection.cursor(cursor=DictCursor) as cursor:
+        try:
+            pool = current_app.pool
+
+            async with pool.acquire() as conn:
+                async with conn.cursor(cursor=DictCursor) as cursor:
 
                     if consignment_id:
-                        query = """
+
+                        await cursor.execute(
+                            """
                             SELECT
                                 c.consignment_id,
-                                c.created_at,
-                                c.updated_at,
+                                c.brand_id,
+                                c.supplier_id,
+                                c.warehouse_id,
                                 c.consignment_status,
                                 c.tracking_no,
+                                c.created_at,
+                                c.updated_at,
                                 s.name AS supplier,
+                                ci.id AS item_id,
                                 ci.usku_id,
                                 ci.po,
                                 ci.expected_qtt,
                                 ci.received_qtt,
                                 ci.accepted,
                                 ci.rejected,
-                                ci.rejected_remarks,
+                                ci.rejection_remarks,
                                 ci.qc_notes,
                                 ci.uom,
                                 ci.batch_num,
@@ -342,13 +597,49 @@ class Fetch:
                             LEFT JOIN grn AS g
                                 ON c.consignment_id = g.consignment_id
                             WHERE c.consignment_id = %s
-                              AND c.brand_id = %s
-                        """
-                        values = (consignment_id, brand_id)
-                        await cursor.execute(query, values)
-                        result = await cursor.fetchone()
+                            AND c.brand_id = %s
+                            """,
+                            (consignment_id, brand_id)
+                        )
 
-                        return result if result else None
+                        rows = await cursor.fetchall()
+
+                        if not rows:
+                            return None
+
+                        result = dict(rows[0])
+                        result.pop("item_id", None)
+                        result.pop("usku_id", None)
+                        result.pop("po", None)
+                        result.pop("expected_qtt", None)
+                        result.pop("received_qtt", None)
+                        result.pop("accepted", None)
+                        result.pop("rejected", None)
+                        result.pop("rejection_remarks", None)
+                        result.pop("qc_notes", None)
+                        result.pop("uom", None)
+                        result.pop("batch_num", None)
+                        result.pop("expiry_date", None)
+
+                        result["usku_ids"] = {}
+
+                        for row in rows:
+                            if row["usku_id"]:
+                                result["usku_ids"][row["usku_id"]] = {
+                                    "item_id": row["item_id"],
+                                    "po": row["po"],
+                                    "expected_qtt": row["expected_qtt"],
+                                    "received_qtt": row["received_qtt"],
+                                    "accepted": row["accepted"],
+                                    "rejected": row["rejected"],
+                                    "rejection_remarks": row["rejection_remarks"],
+                                    "qc_notes": row["qc_notes"],
+                                    "uom": row["uom"],
+                                    "batch_num": row["batch_num"],
+                                    "expiry_date": row["expiry_date"]
+                                }
+
+                        return result
 
                     conditions = {
                         "completed": "c.consignment_status = 'completed'",
@@ -360,7 +651,8 @@ class Fetch:
 
                     where_condition = conditions.get(condition, "1=1")
 
-                    query = f"""
+                    await cursor.execute(
+                        f"""
                         SELECT
                             c.consignment_id,
                             c.consignment_status,
@@ -372,18 +664,15 @@ class Fetch:
                         INNER JOIN supplier AS s
                             ON c.supplier_id = s.supplier_id
                         WHERE c.brand_id = %s
-                          AND {where_condition}
+                        AND {where_condition}
                         ORDER BY c.created_at DESC
-                    """
-                    values = (brand_id,)
-                    await cursor.execute(query, values)
-                    result = await cursor.fetchall()
+                        """,
+                        (brand_id,)
+                    )
 
-                    return result
+                    return await cursor.fetchall()
 
-            except Exception as e:
-                print(
-                    f"Error encountered while fetching consignment "
-                    f"for {brand_id}\n{e}"
-                )
-                return "error"
+        except Exception as e:
+            print(f"Error fetching consignment: {e}")
+            print_exc()
+            return {"error": e.args}

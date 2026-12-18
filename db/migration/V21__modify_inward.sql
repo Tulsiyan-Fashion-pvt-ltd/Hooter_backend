@@ -21,14 +21,15 @@ CREATE TABLE consignment (
 
 
 CREATE TABLE consignment_items (
-    consignment_id INT NOT NULL PRIMARY KEY,
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    consignment_id INT NOT NULL
     usku_id VARCHAR(64) NOT NULL,
     po VARCHAR(64),
     expected_qtt INT NOT NULL,
     received_qtt INT NOT NULL,
     accepted INT NOT NULL,
     rejected INT NOT NULL,
-    rejected_remarks JSON DEFAULT NULL,
+    rejection_remarks JSON DEFAULT NULL,
     qc_notes TEXT,
     uom ENUM(
         'EA','PCS','PAC','BOX','CTN','CS','DZ','PAL',
@@ -36,6 +37,8 @@ CREATE TABLE consignment_items (
         'M','CM','FT','M2','SQM') NOT NULL DEFAULT 'EA',
     batch_num VARCHAR(256),
     expiry_date DATE,
+
+    UNIQUE KEY unique_consignment_usku (consignment_id, usku_id),
 
     CONSTRAINT consignment_items_ibfk_1 FOREIGN KEY (consignment_id) REFERENCES consignment(consignment_id) ON DELETE CASCADE,
     CONSTRAINT consignment_items_ibfk_2 FOREIGN KEY (usku_id) REFERENCES usku_record(usku_id)
