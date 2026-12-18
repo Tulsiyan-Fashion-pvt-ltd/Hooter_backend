@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import Optional, Literal
 from datetime import date
@@ -36,12 +35,6 @@ class CreateConsignment(BaseModel):
     usku_ids: dict[str, ConsignmentItem]
     shipment: Optional[Shipment] = None
 
-    @model_validator(mode="after")
-    def validate_items(self):
-        if len(self.usku_ids) != 1:
-            raise ValueError("Only one product is allowed per consignment")
-        return self
-
 
 class ReceivedItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -56,6 +49,12 @@ class ReceivedItem(BaseModel):
         return self
 
 
+class ReceiveConsignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    usku_ids: dict[str, ReceivedItem]
+
+
 class GRN(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -65,14 +64,7 @@ class GRN(BaseModel):
     approved_by: Optional[str] = None
 
 
-class UpdateConsignment(BaseModel):
+class UpdateGRN(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    usku_ids: dict[str, ReceivedItem]
     grn: GRN
-
-    @model_validator(mode="after")
-    def validate_items(self):
-        if len(self.usku_ids) != 1:
-            raise ValueError("Only one product is allowed per consignment")
-        return self

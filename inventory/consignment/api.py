@@ -71,8 +71,6 @@ async def update_consignment():
     if not isinstance(payload, dict):
         abort(400, description="Invalid consignment payload")
 
-    payload["consignment_id"] = consignment_id
-
     response = await services.update_consignment(
         session.get("brand"), consignment_id, update_type, payload
     )
