@@ -16,3 +16,4 @@ data/
 Dockerfile
 compose.yml
 redis_data/
+/my_venv
