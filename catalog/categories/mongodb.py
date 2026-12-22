@@ -28,7 +28,7 @@ class Client:
         def __init__(self, parent):
             self.mongo = parent.mongo
 
-        async def category_name(self, type_id: str) -> dict[str, str]:
+        async def category_name(self, type_id: str) -> dict[Literal['name'], str]:
             '''Checks if a type_id exists in the category schema or not
             Arguments:
                 type_id:

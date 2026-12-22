@@ -67,7 +67,7 @@ async def rate_limit_key():
 
 limiter = RateLimiter(key_function=rate_limit_key,
                     default_limits=[
-                        RateLimit(300, timedelta(minutes=1))
+                        RateLimit(100, timedelta(minutes=1))
                     ]
             )
 

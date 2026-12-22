@@ -1,71 +1,49 @@
 from quart import current_app
+from asyncmy.cursors import DictCursor
+from typing import Literal
+
 
 
 
 class Client:
-    def __init__(self, ctx:dict|None=None):
+    def __init__(self, ctx: dict|None = None):
         self.pool = ctx['pool'] if ctx is not None else current_app.pool
         self.insert = self.Insert(self)
         self.fetch = self.Fetch(self)
 
 
     class Insert:
-        def __init__(self, parent):
-            self.pool = parent.pool
+        def __init__(self, _parent):
+            self.pool = _parent.pool
 
-
-        async def variant(self, variant_obj: dict[str, str|int]) -> None:
-            '''create shopify product variant record
-
-            Args:
-                varaint_obj(dict):
-                    keys -> `variant_id`, `usku_id`, `product_id`
-            '''
-            async with self.pool.acquire() as connection:
-                async with connection.cursor() as cursor:
-                    query = '''INSERT INTO
-                                    shopify_product_variants(
-                                        variant_id, usku_id, product_id
-                                    )
-                                VALUES(%s, %s, %s)
-                            '''
-                    values = (variant_obj.get('variant_id'),
-                              variant_obj.get('usku_id'),
-                              variant_obj.get('product_id')
-                              )
-                    await cursor.execute(query, values)
-
-
-        async def variants(self, variants_obj: list[dict[str, str|int]]) -> None:
-            '''create shopify product variant records
+        async def shopify_listing(self, product:dict[Literal['product_id', 'store_id', 'usku_id'], str|any]):
+            """Add product sync record
 
             Args:
-                varaint_obj(dict):
-                    keys -> `variant_id`, `usku_id`, `product_id`
-            '''
+                :product(dict):
+                    - product_id
+                    - usku_id
+                    - store_id
+            """
             async with self.pool.acquire() as connection:
-                async with connection.cursor() as cursor:
-                    query = '''INSERT INTO
-                                    shopify_product_variants(
-                                        variant_id, usku_id, product_id
-                                    )
-                                VALUES(%s, %s, %s)
-                            '''
-                    values = [
-                                (
-                                    variant_obj.get('variant_id'),
-                                    variant_obj.get('usku_id'),
-                                    variant_obj.get('product_id')
+                try:
+                    async with connection.cursor(cursor=DictCursor) as cursor:
+                        query = '''
+                                INSERT INTO shopify_listing(
+                                    product_id,
+                                    usku_id,
+                                    store_id
                                 )
-                                for variant_obj in variants_obj
-                              ]
-                    await cursor.executemany(query, values)
+                                VALUES(%s, %s, %s);
+                                '''
+                        values= (product['product_id'], product['usku_id'], product['store_id'])
+                        await cursor.execute(query, values)
+                except Exception as e:
+                    print('Error occured while adding synced product info', str(e))
+                    raise Exception(e.args[0])
+
 
 
     class Fetch:
-        def __init__(self, parent):
-            self.pool = parent.pool
-
-
-        async def variant_id(usku_id:str, shopify_product_id:int):
-            ...
+        def __init__(self, _parent):
+            self.pool = _parent.pool

@@ -5,10 +5,14 @@ CREATE TABLE catalog_products(
     product_id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     brand_id VARCHAR(36) NOT NULL,    
     product_title VARCHAR(255) NOT NULL,
+    product_desc VARCHAR(1000) NOT NULL,
     brand_name VARCHAR(128) NOT NULL,
     type_id VARCHAR(64) NOT NULL,
     type_name VARCHAR(100) NOT NULL,
+    `status` ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Inactive', 
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP(),
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP()
+        ON UPDATE CURRENT_TIMESTAMP(),
 
     FOREIGN KEY(brand_id) REFERENCES brand(brand_id)
 );

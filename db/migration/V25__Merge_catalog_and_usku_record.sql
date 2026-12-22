@@ -4,7 +4,7 @@ ALTER TABLE usku_record
     ADD COLUMN product_title
         VARCHAR(255),
     ADD COLUMN product_desc
-        VARCHAR(5000),
+        VARCHAR(1000),
     ADD COLUMN price
         DECIMAL(10,2),
     ADD COLUMN compared_price
@@ -16,7 +16,10 @@ ALTER TABLE usku_record
     ADD COLUMN tags
         VARCHAR(500),
     ADD COLUMN updated_at
-        TIMESTAMP DEFAULT CURRENT_TIMESTAMP()
+        TIMESTAMP NOT NULL 
+        DEFAULT CURRENT_TIMESTAMP()
         ON UPDATE CURRENT_TIMESTAMP()
-        AFTER created_at
+        AFTER created_at,
+    MODIFY COLUMN `status` ENUM('Pending', 'Completed') NOT NULL 
+        DEFAULT 'Pending'
     ;

@@ -115,6 +115,14 @@ async def sql_connection_startup():
             }
         )
     )
+
+    app.ctx = {
+        "pool": app.pool,
+        "arq": app.arq,
+        "redis": app.redis,
+        "mongo": app.mongo,
+        "s3": app.s3
+    }
     
 
 

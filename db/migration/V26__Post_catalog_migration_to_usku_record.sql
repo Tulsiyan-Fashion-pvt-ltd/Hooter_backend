@@ -14,3 +14,4 @@ ALTER TABLE usku_record
     ADD FOREIGN KEY(product_id) REFERENCES catalog_products(product_id);
 
 DROP TABLE catalog;
+DROP TABLE product_variants;

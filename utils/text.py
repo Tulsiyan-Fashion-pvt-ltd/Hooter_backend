@@ -11,15 +11,21 @@ class Format:
 
 
     def natural(self):
-        return self.text[0].upper() + self.text[1:len(self.text)]
+        return self.text[0].upper() + self.text[1:len(self.text)] if self.text else None
 
 
     def snake_case(self):
+        if not self.text:
+            return None
+        
         s = re.sub(r'([a-z0-9])([A-Z])|([A-Z]+)([A-Z][a-z])|[\s-]+', r'\1\3_\2\4', self.text.strip())
-        return s.lower()
+        return s.lower() 
 
 
     def camel_case(self):
+        if not self.text:
+            return None
+            
         # Split PascalCase/camelCase words first so existing casing isn't lost
         s = re.sub(r'([a-z0-9])([A-Z])|([A-Z]+)([A-Z][a-z])', r'\1\3 \2\4', self.text.strip())
         # Lowercase everything, then capitalize characters after spaces, underscores, or hyphens
