@@ -88,7 +88,7 @@ async def shutdown(ctx):
 
 
 # functions
-from catalog.products.tasks import upload_xlsx
+from catalog.variants.tasks import upload_xlsx
 
 
 async def test(ctx):

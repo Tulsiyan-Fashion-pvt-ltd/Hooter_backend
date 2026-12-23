@@ -1,7 +1,7 @@
 from quart import current_app
 from asyncmy.cursors import DictCursor
 from datetime import datetime
-from catalog.products.authorize import product_access_required
+from catalog.variants.authorize import variant_access_required
 from config import _allow_max_records_per_page
 from typing import Literal
 from os import getenv
@@ -20,7 +20,7 @@ class Client:
         def __init__(self, parent):
             self.pool = parent.pool
 
-        @product_access_required
+        @variant_access_required
         async def add_stock(self, usku_id: str, stock: int):
             ...
 

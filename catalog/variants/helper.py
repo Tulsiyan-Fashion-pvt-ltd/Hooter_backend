@@ -1,7 +1,6 @@
-from uuid import uuid7
+from uuid import uuid4
 from io import BytesIO
 from aiofiles import tempfile
-import asyncio
 import re
 
 
@@ -10,7 +9,7 @@ def create_usku() -> str:
     """
     GENERATES USKU_ID
     """
-    uuid = str(int(uuid7()))
+    uuid = str(int(uuid4()))
     suffix = 'usku-'
     id= suffix+uuid
     return id

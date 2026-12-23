@@ -1,9 +1,5 @@
 ALTER TABLE usku_record
     MODIFY COLUMN
-        product_title VARCHAR(255) NOT NULL,
-    MODIFY COLUMN
-        product_desc VARCHAR(5000) NOT NULL,
-    MODIFY COLUMN
         price DECIMAL(10,2) NOT NULL
     ;
 

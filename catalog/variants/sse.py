@@ -5,11 +5,11 @@ from . import services
 from time import time
 from arq.jobs import Job, JobStatus
 
-product_sse = Blueprint("product_sse", __name__, url_prefix = "/events")
+variant_sse = Blueprint("variant_sse", __name__, url_prefix = "/events")
 
 
 # 1. SSE Endpoint that the client connects to
-@product_sse.get("/<job_id>")
+@variant_sse.get("/<job_id>")
 async def xlsx_upload_stream(job_id):
     """SSE generator which sustains the http connection with the api """
     if "text/event-stream" not in request.headers.get("Accept", ""):

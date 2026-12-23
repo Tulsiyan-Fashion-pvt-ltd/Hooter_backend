@@ -4,7 +4,7 @@ import asyncio
 from . import mariadb
 
 
-@product_access_required
+
 async def create_variants(usku_id: str, type_id, variants: list[dict[str, any]], brand_id: str) -> tuple[dict, int]:
     """
     Function to create the variants for the given listing or category attributes
@@ -50,7 +50,6 @@ async def create_variants(usku_id: str, type_id, variants: list[dict[str, any]],
 
 
 
-@product_access_required
 async def suggest_variant_sku_id(usku_id: str) -> tuple[dict, int]:
     """
     Suggest SKU ID  for the variant
@@ -86,8 +85,6 @@ async def suggest_variant_sku_id(usku_id: str) -> tuple[dict, int]:
 
 
 
-
-@product_access_required
 async def get_product_variants(usku_id: str) -> tuple[dict, int]:
     """
     Get product variations on the classifications of product category attributes rather than lists of product variants

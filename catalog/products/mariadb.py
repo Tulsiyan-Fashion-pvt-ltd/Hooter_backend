@@ -13,196 +13,193 @@ load_dotenv()
 
 class Client:
     def __init__(self, cursor=None, ctx: dict | None = None):
-        self.pool = ctx["pool"] if ctx is not None else current_app.pool
-        self.cursor = cursor
+        """
+        Initialize SQL query client and pass cursor to execute sql query
+        """
+        self.cursor=cursor
         self.insert = self.Insert(self)
+        self.update = self.Update(self)
+        self.delete = self.Delete(self)
         self.fetch = self.Fetch(self)
+
 
 
     class Insert:
         def __init__(self, parent):
-            self.pool = parent.pool
-            self.cursor= parent.cursor
+            self.cursor = parent.cursor
 
-
-        async def variant(self, product_id: int, variant: dict, brand_id: str) -> dict[str, str|int]:
+        async def product(self, product: dict, type_id: str, type_name, brand_id: str) -> int:
             """
-            Relate multiple proucts for a specific variant ID
-
-            Args:
-                product_id: product ID
-                variant: variant object with variant details `usku_id`, `sku_id`, `product_title`, `product_desc`, `price`, `compared_price`, `purchasing_cost`, `vendor` 
+            Add new product and get product_id
 
             Returns:
-                dict with `status`, `value`(variant_id) and `error`
-            """
-            query='''
-            INSERT INTO usku_record(
-                usku_id,
-                product_id,
-                sku_id,
-                brand_id, 
-                product_title,
-                product_desc,
-                price,
-                compared_price,
-                purchasing_cost ,
-                vendor
-            )
-            VALUES(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            '''
-            values=(
-                variant['usku_id'],
-                product_id,
-                variant['sku_id'],
-                brand_id,
-                Format(variant['product_title']).natural(),
-                Format(variant['product_desc']).natural(),
-                variant['price'],
-                variant.get('compared_price'),
-                variant.get('purchasing_cost'),
-                variant['vendor'],
-            )
-            await self.cursor.execute(query, values)
-            return variant['usku_id']
-
-
-
-        async def variant_codes(self, usku_id: str, codes: dict):
-            """
-            Add product variant's identification codes
-
-            Args:
-                usku_id: Universal variant ID
-                codes:  Variant ID codes
-                    - ean
-                    - hsn
-                    - gtin
-                    - isbn
+                product_id: int
             """
             query = '''
-            INSERT INTO usku_codes(
-                usku_id,
-                ean,
-                hsn,
-                gtin,
-                isbn
-            )
-            VALUES(%s, %s, %s, %s, %s, %s)
-            '''
+                INSERT INTO
+                    catalog_products(
+                        product_title,
+                        product_desc,
+                        brand_id,
+                        brand_name,
+                        type_id,
+                        type_name
+                    )
+                VALUES(%s, %s, %s, %s, %s, %s)
+                '''
             values=(
-                usku_id,
-                codes.get('ean'),
-                codes.get('hsn'),
-                codes.get('gtin'),
-                codes.get('isbn'),
+                Format(product['product_title']).natural(),
+                Format(product['product_desc']).natural(),
+                brand_id,
+                Format(product.get('brand_name')).natural(),
+                type_id,
+                type_name
             )
+            await self.cursor.execute(query, values)
+            return self.cursor.lastrowid
+       
+
+
+    class Update:
+        def __init__(self, parent):
+            self.cursor = parent.cursor
+
+
+        async def product(self, 
+                          product_id: int,
+                          product: dict[Literal[
+                                        'product_title',
+                                        'product_desc',
+                                        'brand_name'
+                                        ]
+                                    ]) -> None: 
+            '''Update product listing information'''
+            attr_fields = []
+            attr_values = []
+            for field in product.keys():
+                attr_fields.append(f"{field} = %s")
+                attr_values.append(Format(product.get(field)).natural())
+
+            query = f'''
+                UPDATE
+                    catalog_products
+                SET
+                    {(',').join(attr_fields)}
+                WHERE 
+                    product_id = %s
+            '''
+            attr_values.append(product_id)
+            await self.cursor.execute(query, attr_values)
+            return None
+
+
+        async def status(self, product_id: int, status: Literal['Active', 'Inactive']) -> None:
+            query = '''
+                UPDATE
+                    catalog_products     
+                SET
+                    status = %s
+                WHERE 
+                    status != %s 
+                    AND 
+                    product_id = %s
+            '''
+            values = (status, status, product_id)
             await self.cursor.execute(query, values)
             return None
 
-       
+
+
+    class Delete:
+        def __init__(self, parent):
+            self.cursor = parent.cursor
+
+
+        async def product(self, product_id: int) -> None:
+            query = '''
+                DELETE FROM 
+                    catalog_products
+                WHERE 
+                    product_id = %s
+            '''
+            values = (product_id, )
+            await self.cursor.execute(query, values)
+            return None
+
 
 
     class Fetch:
         def __init__(self, parent):
-            self.pool = parent.pool
-
-        async def product_id(self, usku_id: str) -> dict[str, str|int]:
-            """
-            Fetches the variant Id for the given USKU ID
-
-            Args:
-                usku_id: Universally unique SKU ID
-
-            Returns:
-                dict with status, result, and error as keys
-            """
-            pool = self.pool
-            async with pool.acquire() as connection:
-                try:
-                    async with connection.cursor(cursor=DictCursor) as cursor:
-                        query = '''
-                                SELECT product_id
-                                FROM product_variants
-                                WHERE usku_id = %s
-                                '''
-                        value = (usku_id, )
-                        await cursor.execute(query, value)
-                        result = await cursor.fetchone()
-
-                        variant_id = result.get('variant_id') if result else None
-                        return {"status": 'ok', "value": variant_id}
-                except Exception as e:
-                    print(e)
-                    print_exc()
-                    return {"error": e.args[0], 'status': 'failed'}
+            self.cursor = parent.cursor
 
 
-        async def count_variants(self, usku_id: str) -> dict[str, str|int]:
+        async def exists_catalog(self, brand_id):
+            query = '''Select 1 from usku_record where brand_id = %s'''
+        
+            await self.cursor.execute(query, (brand_id, ))
+            catalog_available = await self.cursor.fetchone()
+            return True if catalog_available and catalog_available.get('1') else False
+            
+                        
+        async def variants_count(self, product_id: int) -> int:
             """
             Returns the count of the variants of the product
 
-            Args:
-                usku_id: Universally unique SKU ID
-
             Returns:
-                dict with status, result, and error as keys
+                Number of variants (int)
             """
-            pool = self.pool
-            async with pool.acquire() as connection:
-                try:
-                    async with connection.cursor(cursor=DictCursor) as cursor:
-                        query = '''
-                                SELECT COUNT(usku_id) as count
-                                FROM product_variants
-                                WHERE product_id = (SELECT product_id
-                                    FROM product_variants
-                                    WHERE usku_id = %s)
-                                '''
-                        value = (usku_id, )
-                        await cursor.execute(query, value)
-                        count = await cursor.fetchone()
-
-                        return {"status": 'ok', "value": count.get('count') if count else None}
-                except Exception as e:
-                    print(e)
-                    print_exc()
-                    return {"error": e.args[0], 'status': 'failed'}
+            query = '''
+                    SELECT COUNT(usku_id) as count
+                    FROM usku_record
+                    WHERE product_id = %s
+                    '''
+            value = (product_id, )
+            await self.cursor.execute(query, value)
+            count = await self.cursor.fetchone()
+            return count.get('count')
 
 
-        async def variants(self, usku_id: str) -> dict[Literal['status', 'error', 'value'], any]:
+        async def variants(self, product_id: int) -> list[dict[str, any]]:
             """
             Returns the listing information for all the variants
             """
-            pool = self.pool
-            async with pool.acquire() as connection:
-                try:
-                    async with connection.cursor(cursor=DictCursor) as cursor:
-                        query = f'''SELECT CONCAT('{getenv('APP_DOMAIN')}/',image_urls.image_url) as main_image,
-                        u.usku_id, u.sku_id, u.created_at, u.status, c.price
-                        FROM
-                            product_variants as variants
-                        INNER JOIN
-                            usku_record as u
-                            ON u.usku_id = variants.usku_id
-                        INNER JOIN
-                            catalog as c on u.usku_id=c.usku_id
-                        LEFT JOIN
-                            product_images AS images
-                            ON images.usku_id=u.usku_id
-                            AND images.image_type = 'main'
-                        LEFT JOIN
-                            image_urls
-                            ON image_urls.image_id = images.id
-                            AND image_urls.image_variation='low_resol_webp'
-                        where variants.product_id = (SELECT product_id FROM product_variants WHERE usku_id = %s)'''
+            query = f'''SELECT CONCAT('{getenv('APP_DOMAIN')}/',image_urls.image_url) as main_image,
+                u.usku_id, u.sku_id, u.created_at, u.status, c.price
+                FROM
+                    product_variants as variants
+                INNER JOIN
+                    usku_record as u
+                    ON u.usku_id = variants.usku_id
+                INNER JOIN
+                    catalog as c on u.usku_id=c.usku_id
+                LEFT JOIN
+                    product_images AS images
+                    ON images.usku_id=u.usku_id
+                    AND images.image_type = 'main'
+                LEFT JOIN
+                    image_urls
+                    ON image_urls.image_id = images.id
+                    AND image_urls.image_variation='low_resol_webp'
+                where variants.product_id = (SELECT product_id FROM product_variants WHERE usku_id = %s)
+            '''
+            value = (product_id, )
+            await self.cursor.execute(query, value)
+            result = await self.cursor.fetchall()
+            return result
 
-                        value = (usku_id, )
-                        await cursor.execute(query, value)
-                        result = await cursor.fetchall()
 
-                        return {"status": 'ok', "value": result}
-                except Exception as e:
-                    print(e)
-                    print_exc()
-                    return {"error": e.args[0], 'status': 'failed'}
+        async def uploaded_variant_category(self, brand_id: str) -> dict[str, str| list[dict[str, str]]]:
+            '''
+            Get the list of categories of the uploaded variants by the brand
+            '''
+            query = '''
+                SELECT 
+                    DISTINCT type_id as id, 
+                    type_name as category
+                FROM catalog_products
+                WHERE brand_id = %s
+            '''
+            value = (brand_id, )
+            await self.cursor.execute(query, value)
+            categories = await self.cursor.fetchall()
+            return {"categories": categories, "error": None}

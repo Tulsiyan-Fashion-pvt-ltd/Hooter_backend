@@ -7,11 +7,11 @@ from . import services
 from traceback import print_exc
 
 
-shopify_products = Blueprint("shopify_products", __name__, url_prefix="/shopify/<store_id>")
+shopify_variants = Blueprint("shopify_variants", __name__, url_prefix="/shopify/<store_id>")
 
 
 
-@shopify_products.put('/<usku_id>')
+@shopify_variants.put('/<usku_id>')
 @validate_csrf
 @login_required
 @brand_required

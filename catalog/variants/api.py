@@ -1,5 +1,5 @@
 from quart import Blueprint, session, request, jsonify, Response, abort, url_for, current_app
-from catalog.products import mariadb
+from catalog.variants import mariadb
 from catalog.categories import mongodb as categories
 from catalog.categories.services import get_product_attributes
 from utils.prerequirements import login_required, brand_required
@@ -8,7 +8,7 @@ from config import _platforms
 from . import services
 from traceback import print_exc
 from uuid import uuid4
-from .sse import product_sse
+from .sse import variant_sse
 from .authorize import product_api_access_required, product_access_required
 from security_extensions import validate_csrf
 from . import models
@@ -19,14 +19,14 @@ from pydantic import ValidationError
 
 load_dotenv()
 
-products = Blueprint("products", __name__, url_prefix = "/products")
-products.register_blueprint(product_sse)
-products.register_blueprint(product_channels)
+variants = Blueprint("variants", __name__, url_prefix = "/variants")
+variants.register_blueprint(variant_sse)
+variants.register_blueprint(product_channels)
 
 
 
 # check if the user has even added a single catalog or not.
-@products.get('/exists')
+@variants.get('/exists')
 @login_required
 @brand_required
 async def if_catalog_exists():
@@ -38,7 +38,7 @@ async def if_catalog_exists():
 
 
 
-@products.post('/')
+@variants.post('/')
 @validate_csrf
 @login_required
 @brand_required
@@ -63,7 +63,7 @@ async def upload_product():
 
 
 # upload single catalog to the hooter backend
-@products.post('/single')
+@variants.post('/single')
 @validate_csrf
 @login_required
 @brand_required
@@ -106,7 +106,7 @@ async def upload_single_catalog():
 
 
 
-@products.post('/bulk')
+@variants.post('/bulk')
 @validate_csrf
 @login_required
 @brand_required
@@ -131,7 +131,7 @@ async def upload_bulk_catalog():
         return jsonify({"status": "invalid sheet", "error": "file should have .xlsx extension"}), 415
     
 
-    '''RUNNING JOB TO UPLOAD THE PRODUCTS INTO THE SYSTEM'''
+    '''RUNNING JOB TO UPLOAD THE VARIANTS INTO THE SYSTEM'''
     try:
         job_id = str(uuid4().hex)
         xlsx_sheet.seek(0)
@@ -139,18 +139,18 @@ async def upload_bulk_catalog():
 
         await current_app.arq.enqueue_job('upload_xlsx', sheet_data, type_id, session.get('brand'),_job_id=job_id)
 
-        return jsonify({"status": "successful", "message": "XLSX sheet receieved to upload the products", 
-                        "sse_url": getenv('APP_DOMAIN') + url_for("catalog.products.product_sse.xlsx_upload_stream", job_id=job_id)}), 200
+        return jsonify({"status": "successful", "message": "XLSX sheet receieved to upload the variants", 
+                        "sse_url": getenv('APP_DOMAIN') + url_for("catalog.variants.variant_sse.xlsx_upload_stream", job_id=job_id)}), 200
 
     except Exception as e:
         print(e)
         print_exc()
-        print(f"error occuired while scheduling the tasks for xlsx products upload")
+        print(f"error occuired while scheduling the tasks for xlsx variants upload")
         return jsonify({"status": "failed", "message": "error occured while scheduling product uploads from the file"}), 500
 
 
 
-@products.get('/error_sheet/<job_id>')
+@variants.get('/error_sheet/<job_id>')
 @login_required
 @brand_required
 async def send_error_sheet(job_id):
@@ -169,7 +169,7 @@ async def send_error_sheet(job_id):
         return abort(404)
 
 
-@products.get("/counts")
+@variants.get("/counts")
 @login_required
 @brand_required
 async def get_catlog_counts():
@@ -187,10 +187,10 @@ async def get_catlog_counts():
     return jsonify({"count": catalog_counts}), 200
 
 
-@products.get("")
+@variants.get("")
 @login_required
 @brand_required
-async def list_products():
+async def list_variants():
     """
     SERVING THE LISTS OF UPLOADED CATALOG
     """
@@ -202,12 +202,12 @@ async def list_products():
     order = args.get('order')
 
     brand_id = session.get("brand")
-    catalog_list_response = await services.get_products(brand_id, status, category, rows, page, order)
+    catalog_list_response = await services.get_variants(brand_id, status, category, rows, page, order)
     return jsonify(catalog_list_response[0]), catalog_list_response[1]
 
 
 
-@products.get("/<usku_id>")
+@variants.get("/<usku_id>")
 @login_required
 @brand_required
 @product_api_access_required
@@ -217,7 +217,7 @@ async def show_product(usku_id: str):
 
 
 
-@products.delete("/<usku_id>")
+@variants.delete("/<usku_id>")
 @validate_csrf
 @login_required
 @brand_required
@@ -233,7 +233,7 @@ async def delete_product(usku_id: str):
 
 
 
-@products.patch("/<usku_id>")
+@variants.patch("/<usku_id>")
 @validate_csrf
 @login_required
 @brand_required
@@ -287,7 +287,7 @@ async def update_catalog_data(usku_id):
 
 
 
-@products.get("/uploaded-categories")
+@variants.get("/uploaded-categories")
 @login_required
 @brand_required
 async def get_brand_uploaded_categories():

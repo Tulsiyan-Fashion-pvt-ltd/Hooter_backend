@@ -6,11 +6,11 @@ from inspect import signature
 from async_lru import alru_cache
 
 @alru_cache(maxsize=128, ttl=500)
-async def product_access(usku_id: str, brand_id: str) -> bool:
+async def variant_access(usku_id: str, brand_id: str) -> bool:
     '''Checks whether the `usku_id` belongs to the specified brand ID or not
     
     Args:
-        usku_id: globally unique identifier for the product or stock
+        usku_id: globally unique identifier for the variant or stock
         brand_id: Unique identifier for the brand
         
     Returns:
@@ -39,15 +39,15 @@ async def product_access(usku_id: str, brand_id: str) -> bool:
 
 
 
-def product_access_required(func):
-    """Run the product function if the usku_id belongs to the brand.
+def variant_access_required(func):
+    """Run the variant function if the usku_id belongs to the brand.
     
     The usku_id must be the first positional argument, after `self` for methods."""
     usku_id_index = 1 if next(iter(signature(func).parameters), None) == "self" else 0
 
     @wraps(func)
     async def wrapper(*args, **kwargs):
-        has_access = await product_access(args[usku_id_index], session.get('brand'))
+        has_access = await variant_access(args[usku_id_index], session.get('brand'))
         if has_access == True:
             return await func(*args, **kwargs)
         else:
@@ -56,14 +56,15 @@ def product_access_required(func):
     return wrapper
 
 
-def product_api_access_required(func):
+
+def variant_api_access_required(func):
     @wraps(func)
     async def wrapper(*args, **kwargs):
         if not kwargs.get('usku_id'):
             return await func(*args, **kwargs)
         
         try:
-            has_access = await product_access(kwargs.get('usku_id'), session.get('brand'))
+            has_access = await variant_access(kwargs.get('usku_id'), session.get('brand'))
             if has_access == True:
                 return await func(*args, **kwargs)
             elif has_access == False:
