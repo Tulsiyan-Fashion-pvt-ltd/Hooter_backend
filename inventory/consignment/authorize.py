@@ -25,9 +25,9 @@ async def consignment_access(consignment_id: str, brand_id: str) -> bool:
 
                 return bool(belongs)
 
-        except Exception as e:
+        except Exception:
             print_exc()
-            return e.args
+            return "error"
 
 
 def consignment_access_required(func):
@@ -47,9 +47,12 @@ def consignment_access_required(func):
             return await func(*args, **kwargs)
 
         if has_access is False:
-            abort(401, description="Consignment ID does not belong to the logged-in brand")
+            abort(
+                401,
+                description="Consignment ID does not belong to the logged-in brand"
+            )
 
-        abort(500, description=str(has_access))
+        abort(500, description="Unexpected internal server error")
 
     return wrapper
 
@@ -74,6 +77,6 @@ def consignment_api_access_required(func):
         if has_access is False:
             abort(401, description="Invalid consignment ID for the brand")
 
-        abort(500, description=str(has_access))
+        abort(500, description="Unexpected internal server error")
 
     return wrapper

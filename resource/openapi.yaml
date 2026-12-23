@@ -2554,36 +2554,42 @@ paths:
         "default":
           $ref: '#/components/responses/default'
 
-  /inventory/inward/count:
+  /inventory/consignment/count:
     get:
-      summary:  Get the inward count
-      description: Get the total number of inward based upon total, completed, partial or pending
+      summary: Get the consignment count
+      description: Get the total number of consignments grouped by status.
       tags:
         - Inventory
       security:
         - cookieAuth: []
       responses:
         "200":
-          description:  Get the count for the inventory inward
+          description: Get the count for inventory consignments
           content:
-            appliation/json:
+            application/json:
               schema:
                 type: object
                 properties:
                   total:
                     type: integer
                     example: 10
-                  completed:
-                    type: integer
-                    example: 20
-                  partial:
+                  created:
                     type: integer
                     example: 2
                   pending:
                     type: integer
-                    example: 0
+                    example: 3
+                  completed:
+                    type: integer
+                    example: 3
+                  cancelled:
+                    type: integer
+                    example: 1
+                  draft:
+                    type: integer
+                    example: 1
         "500":
-          description: Inernal server error
+          description: Internal server error
           content:
             application/json:
               schema:
@@ -2598,10 +2604,10 @@ paths:
         default:
           $ref: "#/components/responses/default"
         
-  /inventory/inward:
+  /inventory/consignment:
     post:
-      summary: Create new Inward
-      description:  Registering new inward for the product stock
+      summary: Create new Consignment
+      description: Register a new consignment for product stock.
       tags:
         - Inventory
       security:
@@ -2609,26 +2615,260 @@ paths:
       parameters:
         - $ref: '#/components/parameters/csrf'
       requestBody:
-        description:  Inward information
+        description: Consignment information
         required: true
         content:
           application/json:
             schema:
               type: object
+              required:
+                - supplier_id
+                - warehouse_id
+                - usku_ids
               properties:
                 supplier_id:
                   type: integer
                   example: 10
+                warehouse_id:
+                  type: integer
+                  example: 9
+                tracking_no:
+                  type: string
+                  example: "TRK123456"
                 usku_ids:
-                  type: array
-                  items:
+                  type: object
+                  additionalProperties:
                     type: object
+                    required:
+                      - expected_qtt
                     properties:
-                      usku_id: 
+                      po:
                         type: string
-                        example: 3419xxxxxxxxx
-                      # shipment:
-                      # warehouse_id:
+                        example: "PO123"
+                      expected_qtt:
+                        type: integer
+                        minimum: 1
+                        example: 100
+                      uom:
+                        type: string
+                        default: EA
+                        example: EA
+                      batch_num:
+                        type: string
+                        example: "BATCH001"
+                      expiry_date:
+                        type: string
+                        format: date
+                        example: "2027-12-31"
+                  example:
+                    "3419xxxxxxxxx":
+                      po: "PO123"
+                      expected_qtt: 100
+                      uom: "EA"
+                      batch_num: "BATCH001"
+                      expiry_date: "2027-12-31"
+                shipment:
+                  type: object
+                  properties:
+                    vehicle_no:
+                      type: string
+                      example: "HR26AB1234"
+                    transporter:
+                      type: string
+                      example: "ABC Logistics"
+                    delivery_challan_no:
+                      type: string
+                      example: "DC123"
+                    expected_delivery_date:
+                      type: string
+                      format: date
+                      example: "2026-12-25"
+                    arrival_date:
+                      type: string
+                      format: date
+                      example: "2026-12-26"
+      responses:
+        "200":
+          description: Consignment created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Consignment created successfully
+                  consignment_id:
+                    type: integer
+                    example: 1
+        "422":
+          description: Invalid consignment payload
+        "500":
+          description: Internal server error
+        default:
+          $ref: "#/components/responses/default"
+
+    get:
+      summary: Get consignments
+      description: Get all consignments or the details of a specific consignment.
+      tags:
+        - Inventory
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: query
+          required: false
+          description: Consignment ID for fetching a single consignment.
+          schema:
+            type: integer
+            example: 1
+        - name: type
+          in: query
+          required: false
+          description: Filter consignments by status.
+          schema:
+            type: string
+            enum:
+              - created
+              - pending
+              - completed
+              - cancelled
+              - draft
+      responses:
+        "200":
+          description: Consignment list or details
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      type: object
+                  - type: object
+        "401":
+          description: Unauthorized
+        "500":
+          description: Internal server error
+        default:
+          $ref: "#/components/responses/default"
+
+    put:
+      summary: Receive or complete a consignment
+      description: Receive products or complete a consignment by creating a GRN.
+      tags:
+        - Inventory
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/csrf'
+        - name: id
+          in: query
+          required: true
+          description: Consignment ID.
+          schema:
+            type: integer
+            example: 1
+        - name: type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - receive
+              - grn
+      requestBody:
+        description: Payload depends on the update type.
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required:
+                    - usku_ids
+                  properties:
+                    usku_ids:
+                      type: object
+                      additionalProperties:
+                        type: object
+                        required:
+                          - received
+                          - rejected
+                        properties:
+                          received:
+                            type: integer
+                            minimum: 0
+                            example: 100
+                          rejected:
+                            type: integer
+                            minimum: 0
+                            example: 5
+                  example:
+                    usku_ids:
+                      "3419xxxxxxxxx":
+                        received: 100
+                        rejected: 5
+                - type: object
+                  required:
+                    - grn
+                  properties:
+                    grn:
+                      type: object
+                      required:
+                        - inspection_status
+                      properties:
+                        inspection_status:
+                          type: string
+                          enum:
+                            - passed
+                            - failed
+                            - partial
+                        remarks:
+                          type: string
+                        received_by:
+                          type: string
+                        approved_by:
+                          type: string
+                  example:
+                    grn:
+                      inspection_status: passed
+                      remarks: Inspection completed
+      responses:
+        "200":
+          description: Consignment received or completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Consignment completed successfully
+                  grn_number:
+                    type: string
+                    description: Returned only when completing the consignment.
+                    example: GRN-2026-1
+        "400":
+          description: Invalid request
+        "401":
+          description: Unauthorized
+        "404":
+          description: Consignment not found
+        "409":
+          description: Duplicate record
+        "422":
+          description: Invalid payload
+        "500":
+          description: Internal server error
+        default:
+          $ref: "#/components/responses/default"
 
   /inventory/stocks/{usku_id}:
     get:

@@ -23,9 +23,7 @@ async def get_consignment():
     consignment_id = request.args.get("id")
     condition = request.args.get("type")
 
-    response = await services.get_consignment(
-        session.get("brand"), condition, consignment_id
-    )
+    response = await services.get_consignment(session.get("brand"), condition, consignment_id)
     return jsonify(response)
 
 
@@ -38,14 +36,11 @@ async def create_consignment():
         abort(400, description="JSON payload is required")
 
     payload = await request.get_json()
-
     if not isinstance(payload, dict):
         abort(400, description="Invalid consignment payload")
 
-    response = await services.create_consignment(
-        session.get("brand"), payload
-    )
-    return jsonify(response)
+    response = await services.create_consignment(session.get("brand"), payload)
+    return jsonify({"status": "success","message": "Consignment created successfully","consignment_id": response})
 
 
 @consignment.put("")
@@ -71,7 +66,9 @@ async def update_consignment():
     if not isinstance(payload, dict):
         abort(400, description="Invalid consignment payload")
 
-    response = await services.update_consignment(
-        session.get("brand"), consignment_id, update_type, payload
-    )
-    return jsonify(response)
+    response = await services.update_consignment(session.get("brand"), consignment_id, update_type, payload)
+
+    if update_type == "receive":
+        return jsonify({"status": "success","message": "Consignment received successfully"})
+
+    return jsonify({"status": "success","message": "Consignment completed successfully","grn_number": response})

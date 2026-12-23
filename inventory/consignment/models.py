@@ -64,7 +64,7 @@ class GRN(BaseModel):
     approved_by: Optional[str] = None
 
 
-class UpdateGRN(BaseModel):
+class CompleteConsignment(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     grn: GRN

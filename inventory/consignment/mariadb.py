@@ -1,175 +1,452 @@
-from . import mariadb, models
-from quart import abort
+from quart import current_app
+from asyncmy.cursors import DictCursor
+from datetime import datetime
+from traceback import print_exc
 
 
-def check_response(response):
-    """Raise an HTTP error if the database operation failed."""
+class Write:
 
-    if isinstance(response, dict):
+    @staticmethod
+    async def consignment(data: dict, brand_id: str) -> dict:
 
-        if "error" in response:
-            error = response["error"]
-            message = str(error[0]) if isinstance(error, (tuple, list)) and error else str(error)
+        pool = current_app.pool
 
-            if "Consignment not found" in message:
-                abort(404, description=message)
+        async with pool.acquire() as conn:
+            async with conn.cursor(cursor=DictCursor) as cursor:
+                try:
+                    await conn.begin()
 
-            if any(value in message for value in (
-                "cannot be updated",
-                "cannot be confirmed",
-                "Invalid",
-                "required",
-                "exceeds expected",
-                "At least one product"
-            )):
-                abort(400, description=message)
+                    items = data["usku_ids"]
+                    if not items:
+                        raise ValueError("At least one product is required")
 
-            abort(500, description=message)
+                    usku_ids = list(items.keys())
+                    placeholders = ", ".join(["%s"] * len(usku_ids))
 
-        if response.get("status") == "failed":
-            error = response.get("error", "Database operation failed")
-            message = str(error[0]) if isinstance(error, (tuple, list)) and error else str(error)
+                    await cursor.execute(
+                        f"""
+                        SELECT usku_id
+                        FROM usku_record
+                        WHERE brand_id = %s
+                        AND usku_id IN ({placeholders})
+                        """,
+                        (brand_id, *usku_ids)
+                    )
 
-            if "Consignment not found" in message:
-                abort(404, description=message)
+                    result = await cursor.fetchall()
 
-            if any(value in message for value in (
-                "cannot be updated",
-                "cannot be confirmed",
-                "Invalid",
-                "required",
-                "exceeds expected",
-                "At least one product"
-            )):
-                abort(400, description=message)
+                    if len(result) != len(usku_ids):
+                        raise ValueError("Invalid product for this brand")
 
-            abort(500, description=message)
+                    await cursor.execute(
+                        """
+                        INSERT INTO consignment
+                        (brand_id, supplier_id, warehouse_id, tracking_no)
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (
+                            brand_id,
+                            data["supplier_id"],
+                            data["warehouse_id"],
+                            data.get("tracking_no")
+                        )
+                    )
 
-    return response
+                    consignment_id = cursor.lastrowid
+                    values = [
+                        (
+                            consignment_id,
+                            usku_id,
+                            item.get("po"),
+                            item["expected_qtt"],
+                            item.get("uom", "EA"),
+                            item.get("batch_num"),
+                            item.get("expiry_date")
+                        )
+                        for usku_id, item in items.items()
+                    ]
 
+                    await cursor.executemany(
+                        """
+                        INSERT INTO consignment_items
+                        (
+                            consignment_id, usku_id, po, expected_qtt, uom, batch_num, expiry_date
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        values
+                    )
 
-async def get_consignment_count(brand_id: str) -> dict:
-    response = await mariadb.Fetch.consignment_count(brand_id)
-    response = check_response(response)
+                    shipment = data.get("shipment")
+                    if shipment:
+                        await cursor.execute(
+                            """
+                            INSERT INTO consignment_shipment
+                            (
+                                consignment_id, vehicle_no, transporter, delivery_challan_no, expected_delivery_date, arrival_date
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s)
+                            """,
+                            (
+                                consignment_id,
+                                shipment.get("vehicle_no"),
+                                shipment.get("transporter"),
+                                shipment.get("delivery_challan_no"),
+                                shipment.get("expected_delivery_date"),
+                                shipment.get("arrival_date")
+                            )
+                        )
 
-    if response is None:
-        abort(500, description="Could not fetch consignment count")
+                    await conn.commit()
 
-    return {"count": response}
+                    return {"consignment_id": consignment_id}
 
-
-async def get_consignment(
-    brand_id: str,
-    condition: str = None,
-    consignment_id: str = None
-) -> dict:
-
-    allowed_conditions = (
-        "created", "pending", "completed", "cancelled", "draft"
-    )
-
-    if condition and condition not in allowed_conditions:
-        abort(400, description="Invalid consignment type")
-
-    if consignment_id:
-        response = await mariadb.Fetch.consignment(
-            None, brand_id, consignment_id
-        )
-
-        if response is None:
-            abort(404, description="Consignment not found")
-
-        response = check_response(response)
-
-    else:
-        response = await mariadb.Fetch.consignment(
-            condition, brand_id
-        )
-        response = check_response(response)
-
-    return {
-        "status": "successful",
-        "data": response
-    }
-
-
-async def create_consignment(brand_id: str, payload: dict) -> dict:
-
-    try:
-        values = models.CreateConsignment.model_validate(payload)
-        payload = values.model_dump(mode="json")
-
-    except Exception as e:
-        errors = e.errors() if hasattr(e, "errors") else str(e)
-        abort(400, description=str(errors))
-
-    response = await mariadb.Write.consignment(payload, brand_id)
-    response = check_response(response)
-
-    return {
-        "status": "successful",
-        "message": "Consignment created successfully",
-        "consignment_id": response["consignment_id"]
-    }
+                except Exception as e:
+                    await conn.rollback()
+                    print_exc()
+                    return {"status": "failed", "error": e.args}
 
 
-async def update_consignment(
-    brand_id: str,
-    consignment_id: str,
-    update_type: str,
-    payload: dict
-) -> dict:
+class Update:
 
-    if not consignment_id:
-        abort(400, description="Consignment ID is required")
+    @staticmethod
+    async def consignment(data: dict, brand_id: str) -> dict:
 
-    if update_type not in ("receive", "grn"):
-        abort(400, description="Invalid update type")
+        pool = current_app.pool
 
-    if not isinstance(payload, dict):
-        abort(400, description="Invalid payload")
+        async with pool.acquire() as conn:
+            async with conn.cursor(cursor=DictCursor) as cursor:
+                try:
+                    await conn.begin()
 
-    if update_type == "receive":
+                    consignment_id = data["consignment_id"]
+                    items = data["usku_ids"]
 
-        try:
-            values = models.ReceiveConsignment.model_validate(payload)
-            payload = values.model_dump(mode="json")
+                    if not items:
+                        raise ValueError("At least one product is required")
 
-        except Exception as e:
-            errors = e.errors() if hasattr(e, "errors") else str(e)
-            abort(400, description=str(errors))
+                    await cursor.execute(
+                        """
+                        SELECT consignment_status
+                        FROM consignment
+                        WHERE consignment_id = %s
+                        AND brand_id = %s
+                        FOR UPDATE
+                        """,
+                        (consignment_id, brand_id)
+                    )
 
-        consignment_data = {
-            "consignment_id": consignment_id,
-            "usku_ids": payload["usku_ids"]
-        }
+                    result = await cursor.fetchone()
 
-        response = await mariadb.Update.consignment(
-            consignment_data, brand_id
-        )
+                    if not result:
+                        raise ValueError("Consignment not found")
 
-        check_response(response)
+                    if result["consignment_status"] in (
+                        "completed", "cancelled"
+                    ):
+                        raise ValueError("Consignment cannot be updated")
 
-        return {
-            "status": "successful",
-            "message": "Consignment quantities updated successfully"
-        }
+                    await cursor.execute(
+                        """
+                        SELECT usku_id, expected_qtt, received_qtt
+                        FROM consignment_items
+                        WHERE consignment_id = %s
+                        FOR UPDATE
+                        """,
+                        (consignment_id,)
+                    )
 
-    try:
-        values = models.UpdateGRN.model_validate(payload)
-        payload = values.model_dump(mode="json")
+                    result = await cursor.fetchall()
+                    existing_items = {item["usku_id"]: item for item in result}
+                    values = []
 
-    except Exception as e:
-        errors = e.errors() if hasattr(e, "errors") else str(e)
-        abort(400, description=str(errors))
+                    for usku_id, item in items.items():
 
-    payload["consignment_id"] = consignment_id
+                        if usku_id not in existing_items:
+                            raise ValueError(
+                                f"Product {usku_id} not found in consignment"
+                            )
 
-    response = await mariadb.Update.grn(payload, brand_id)
-    response = check_response(response)
+                        received = item["received"]
+                        rejected = item["rejected"]
+                        accepted = received - rejected
 
-    return {
-        "status": "successful",
-        "message": "GRN generated successfully",
-        "grn_number": response.get("grn_number")
-    }
+                        if rejected > received:
+                            raise ValueError("Rejected quantity cannot exceed received quantity")
+
+                        existing = existing_items[usku_id]
+
+                        if (
+                            (existing["received_qtt"] or 0) + received
+                            > existing["expected_qtt"]
+                        ):
+                            raise ValueError(f"Received quantity exceeds expected quantity for {usku_id}")
+
+                        values.append((received,accepted,rejected,consignment_id,usku_id))
+
+                    await cursor.executemany(
+                        """
+                        UPDATE consignment_items
+                        SET received_qtt = COALESCE(received_qtt, 0) + %s,
+                            accepted = COALESCE(accepted, 0) + %s,
+                            rejected = COALESCE(rejected, 0) + %s
+                        WHERE consignment_id = %s
+                        AND usku_id = %s
+                        """,
+                        values
+                    )
+
+                    await cursor.execute(
+                        """
+                        UPDATE consignment
+                        SET consignment_status = 'pending'
+                        WHERE consignment_id = %s
+                        AND brand_id = %s
+                        """,
+                        (consignment_id, brand_id)
+                    )
+
+                    await conn.commit()
+
+                    return {"status": "success"}
+
+                except Exception as e:
+                    await conn.rollback()
+                    print_exc()
+                    return {"status": "failed", "error": e.args}
+
+    @staticmethod
+    async def complete_consignment(data: dict, brand_id: str) -> dict:
+
+        pool = current_app.pool
+
+        async with pool.acquire() as conn:
+            async with conn.cursor(cursor=DictCursor) as cursor:
+                try:
+                    await conn.begin()
+
+                    consignment_id = data["consignment_id"]
+                    grn = data["grn"]
+
+                    await cursor.execute(
+                        """
+                        SELECT warehouse_id, consignment_status
+                        FROM consignment
+                        WHERE consignment_id = %s
+                        AND brand_id = %s
+                        FOR UPDATE
+                        """,
+                        (consignment_id, brand_id)
+                    )
+
+                    result = await cursor.fetchone()
+                    if not result:
+                        raise ValueError("Consignment not found")
+
+                    if result["consignment_status"] in ("completed", "cancelled"):
+                        raise ValueError("Consignment cannot be completed")
+
+                    warehouse_id = result["warehouse_id"]
+
+                    await cursor.execute(
+                        """
+                        SELECT usku_id, received_qtt, accepted, rejected
+                        FROM consignment_items
+                        WHERE consignment_id = %s
+                        FOR UPDATE
+                        """,
+                        (consignment_id,)
+                    )
+
+                    items = await cursor.fetchall()
+
+                    if not any(
+                        (item["received_qtt"] or 0) > 0
+                        for item in items
+                    ):
+                        raise ValueError("No products received")
+
+                    grn_number = (f"GRN-{datetime.now().year}-{consignment_id}")
+                    await cursor.execute(
+                        """
+                        INSERT INTO grn
+                        (
+                            consignment_id,
+                            grn_number,
+                            inspection_status,
+                            remarks,
+                            received_by,
+                            approved_by
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            consignment_id,
+                            grn_number,
+                            grn["inspection_status"],
+                            grn.get("remarks"),
+                            grn.get("received_by"),
+                            grn.get("approved_by")
+                        )
+                    )
+
+                    if grn["inspection_status"] == "passed":
+
+                        values = [
+                            (
+                                warehouse_id,
+                                item["usku_id"],
+                                item["accepted"]
+                            )
+                            for item in items
+                            if (item["accepted"] or 0) > 0
+                        ]
+
+                        if values:
+                            await cursor.executemany(
+                                """
+                                INSERT INTO master_inventory
+                                (warehouse_id, usku_id, stock)
+                                VALUES (%s, %s, %s)
+                                ON DUPLICATE KEY UPDATE
+                                stock = stock + VALUES(stock)
+                                """,
+                                values
+                            )
+
+                    await cursor.execute(
+                        """
+                        UPDATE consignment
+                        SET consignment_status = 'completed'
+                        WHERE consignment_id = %s
+                        AND brand_id = %s
+                        """,
+                        (consignment_id, brand_id)
+                    )
+
+                    await conn.commit()
+
+                    return {"grn_number": grn_number}
+
+                except Exception as e:
+                    await conn.rollback()
+                    print_exc()
+                    return {"status": "failed", "error": e.args}
+
+
+class Fetch:
+
+    @staticmethod
+    async def consignment_count(brand_id: str) -> dict:
+
+        pool = current_app.pool
+
+        async with pool.acquire() as conn:
+            async with conn.cursor(cursor=DictCursor) as cursor:
+                try:
+                    await cursor.execute(
+                        """
+                        SELECT consignment_status, COUNT(*) AS count
+                        FROM consignment
+                        WHERE brand_id = %s
+                        GROUP BY consignment_status
+                        """,
+                        (brand_id,)
+                    )
+
+                    return await cursor.fetchall()
+
+                except Exception as e:
+                    print_exc()
+                    return {"status": "failed", "error": e.args}
+
+    @staticmethod
+    async def consignment(
+        condition: str,
+        brand_id: str,
+        consignment_id: int = None
+    ):
+
+        pool = current_app.pool
+
+        async with pool.acquire() as conn:
+            async with conn.cursor(cursor=DictCursor) as cursor:
+                try:
+                    if consignment_id is not None:
+
+                        await cursor.execute(
+                            """
+                            SELECT *
+                            FROM consignment
+                            WHERE consignment_id = %s
+                            AND brand_id = %s
+                            """,
+                            (consignment_id, brand_id)
+                        )
+
+                        result = await cursor.fetchone()
+
+                        if not result:
+                            return None
+
+                        await cursor.execute(
+                            """
+                            SELECT *
+                            FROM consignment_items
+                            WHERE consignment_id = %s
+                            """,
+                            (consignment_id,)
+                        )
+
+                        items = await cursor.fetchall()
+
+                        result["usku_ids"] = {
+                            item["usku_id"]: item
+                            for item in items
+                        }
+
+                        await cursor.execute(
+                            """
+                            SELECT *
+                            FROM consignment_shipment
+                            WHERE consignment_id = %s
+                            """,
+                            (consignment_id,)
+                        )
+
+                        result["shipment"] = await cursor.fetchone()
+
+                        await cursor.execute(
+                            """
+                            SELECT *
+                            FROM grn
+                            WHERE consignment_id = %s
+                            """,
+                            (consignment_id,)
+                        )
+
+                        result["grn"] = await cursor.fetchone()
+
+                        return result
+
+                    query = """
+                        SELECT *
+                        FROM consignment
+                        WHERE brand_id = %s
+                    """
+
+                    params = [brand_id]
+
+                    if condition:
+                        query += " AND consignment_status = %s"
+                        params.append(condition)
+
+                    query += " ORDER BY created_at DESC"
+
+                    await cursor.execute(query, params)
+
+                    return await cursor.fetchall()
+
+                except Exception as e:
+                    print_exc()
+                    return {"status": "failed", "error": e.args}
