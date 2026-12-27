@@ -6,7 +6,7 @@ from inventory.routes import inventory
 from catalog.routes import catalog  
 from brand.routes import brand
 from users.routes import users
-from platforms.routes import platforms
+# from integrations.routes import 
 from dotenv import load_dotenv
 import asyncmy
 from datetime import timedelta
@@ -17,6 +17,9 @@ from security_extensions import limiter, security
 from arq.connections import RedisSettings
 from arq import create_pool
 from types import SimpleNamespace
+from redis.asyncio import Redis
+import boto3
+from botocore.config import Config
 
 
 load_dotenv()  # Load environment variables from .env file
@@ -59,7 +62,7 @@ app.register_blueprint(brand)
 app.register_blueprint(catalog)
 app.register_blueprint(inventory)
 app.register_blueprint(users)
-app.register_blueprint(platforms)
+# app.register_blueprint(integrations_api)
 
 
 # creating and closing of the connection pool
@@ -88,12 +91,38 @@ async def sql_connection_startup():
             await asyncio.sleep(2)
 
     app.arq = await create_pool(
-        RedisSettings(host=os.environ.get('HOOTER_REDIS_HOST'), port=os.environ.get('HOOTER_REDIS_PORT'), password=os.environ.get('HOOTER_REDIS_PASSWORD'))
+        RedisSettings(host=os.environ.get('HOOTER_REDIS_HOST'), 
+                      port=os.environ.get('HOOTER_REDIS_PORT'), 
+                      password=os.environ.get('HOOTER_REDIS_PASSWORD'))
     )
+    app.redis = Redis(host=os.environ.get('HOOTER_REDIS_HOST'), 
+                      port=os.environ.get('HOOTER_REDIS_PORT'), 
+                      password=os.environ.get('HOOTER_REDIS_PASSWORD'),
+                      decode_responses=True)
 
     mongo_client = AsyncMongoClient(os.environ.get('MONGO_ROUTE'))
     app.mongo = SimpleNamespace(client=mongo_client, db=mongo_client.get_default_database(), close=mongo_client.close)
+    app.s3 = boto3.client(
+        "s3",
+        endpoint_url=os.environ.get("HOOTERS3_ENDPOINT_URL"),  # MinIO
+        aws_access_key_id=os.environ.get("HOOTERS3_ACCESS_KEY_ID"),
+        aws_secret_access_key=os.environ.get("HOOTERS3_SECRET_ACCESS_KEY"),
+        region_name="us-east-1",
+        config=Config(
+            signature_version="s3v4",
+            s3={
+                "addressing_style": "path"
+            }
+        )
+    )
 
+    app.ctx = {
+        "pool": app.pool,
+        "arq": app.arq,
+        "redis": app.redis,
+        "mongo": app.mongo,
+        "s3": app.s3
+    }
     
 
 
@@ -102,7 +131,9 @@ async def sql_connection_shutdown():
     app.pool.close()
     await app.pool.wait_closed()
     await app.arq.aclose()
+    await app.redis.aclose()
     await app.mongo.close()
+    await app.s3.close()
 
 
 
@@ -117,5 +148,4 @@ if __name__ == "__main__":
         editor=True
     )
     
-    print('''>>>\nuse @login_required when the login is required and use\nfrom utils.prerequirements import login_required''', flush=True)
     app.run(debug=True, host='0.0.0.0', port=os.getenv('HOOTER_APPLICATION_PORT'))

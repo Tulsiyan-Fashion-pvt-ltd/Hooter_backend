@@ -1,13 +1,14 @@
-from quart import Blueprint, jsonify, request, session, abort
+from quart import Blueprint, jsonify, request, session, abort, current_app
 from utils.prerequirements import login_required, brand_required
 from security_extensions import validate_csrf
-from . import services
+from . import services, models
 from .authorize import consignment_api_access_required
+from pydantic import ValidationError
 
-consignment = Blueprint("consignment", __name__, url_prefix="/consignment")
+consignments = Blueprint("consignments", __name__, url_prefix="/consignments")
 
 
-@consignment.get("/count")
+@consignments.get("/count")
 @login_required
 @brand_required
 async def get_consignment_count():
@@ -15,7 +16,7 @@ async def get_consignment_count():
     return jsonify(response)
 
 
-@consignment.get("")
+@consignments.get("")
 @login_required
 @brand_required
 @consignment_api_access_required
@@ -27,23 +28,24 @@ async def get_consignment():
     return jsonify(response)
 
 
-@consignment.post("")
+@consignments.post("")
 @login_required
 @brand_required
 @validate_csrf
 async def create_consignment():
-    if not request.is_json:
-        abort(400, description="JSON payload is required")
-
     payload = await request.get_json()
-    if not isinstance(payload, dict):
-        abort(400, description="Invalid consignment payload")
+    try:
+        payload = models.CreateConsignment.model_validate(payload).model_dump()
+        consignment_id = await services.create_consignment(current_app.ctx, session.get('brand'), payload)
+    except ValidationError as e:
+        return jsonify({'status': 'failed', 'message': 'Invalid payload in the request', 'error': e.errors(include_context=False)}), 422
+    except Exception as e:
+        return jsonify({'status': 'failed', 'message': 'Could not create the consignment', 'error': e.args}), 500
+    else:
+        return jsonify({"status": "success", "message": "Consignment created successfully", "consignment_id": consignment_id}), 200
 
-    response = await services.create_consignment(session.get("brand"), payload)
-    return jsonify({"status": "success","message": "Consignment created successfully","consignment_id": response})
 
-
-@consignment.put("")
+@consignments.put("")
 @login_required
 @brand_required
 @consignment_api_access_required

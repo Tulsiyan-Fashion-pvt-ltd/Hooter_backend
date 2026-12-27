@@ -85,6 +85,15 @@ class Payload:
 
     
 
+class Model:
+    @staticmethod
+    def not_null_optional_key(value: any) -> any:
+        if value is None or value.strip() == '':
+            raise ValueError('Value can not be empty')
+
+        return value
+
+
 
 if __name__ == "__main__":
     print()

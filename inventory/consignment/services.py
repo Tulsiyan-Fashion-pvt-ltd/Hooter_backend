@@ -1,6 +1,10 @@
 from . import mariadb, models
 from quart import abort
-
+from . import models
+from typing import Type
+from asyncmy.cursors import DictCursor
+import asyncio
+from traceback import print_exc
 
 def check_response(response):
     """Check the MariaDB response and handle errors."""
@@ -55,19 +59,27 @@ async def get_consignment(brand_id: str, condition: str = None, consignment_id: 
     return check_response(response)
 
 
-async def create_consignment(brand_id: str, payload: dict):
-    try:
-        values = models.CreateConsignment.model_validate(payload)
-        payload = values.model_dump(mode="json")
+async def create_consignment(ctx: dict, brand_id: str, payload: models.CreateConsignment) -> int:
+    """Create new consignment with Complete status
+    Returns:
+        consignment_id
+    """
+    async with ctx['pool'].acquire() as connection:
+        await connection.begin()
+        try:
+            async with connection.cursor(cursor=DictCursor) as cursor:
+                sql_client = mariadb.Client(cursor)
 
-    except Exception as e:
-        errors = e.errors() if hasattr(e, "errors") else str(e)
-        abort(422, description=str(errors))
-
-    response = await mariadb.Write.consignment(payload, brand_id)
-    response = check_response(response)
-
-    return response["consignment_id"]
+                consignment_id = await sql_client.insert.consignment(brand_id, payload['consignment'])
+                if payload.get('shipment'):
+                    await sql_client.insert.consignment_shipment(consignment_id, payload['shipment']) 
+                await sql_client.insert.consingment_items(consignment_id, payload['usku_ids'])
+                await connection.commit()
+        except Exception as e:
+            print_exc()
+            await connection.rollback()
+            raise Exception(e.args)
+    return consignment_id
 
 
 async def update_consignment(brand_id: str, consignment_id: str, update_type: str, payload: dict):

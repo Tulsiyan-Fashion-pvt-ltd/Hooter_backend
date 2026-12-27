@@ -1,11 +1,35 @@
-from pydantic import BaseModel, Field, ConfigDict, model_validator
-from typing import Optional, Literal
+from pydantic import BaseModel, Field, ConfigDict, model_validator, PositiveInt, BeforeValidator
+from typing import Optional, Literal, Annotated
 from datetime import date
+from utils.helper import Model
+
+
+
+class Consignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_id: int
+    warehouse_id: int
+    po: str| None = Field(max_length=64, default=None)
+    arrival_date: date
+    tracking_no: Optional[str] = None
+
+
+
+class Shipment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vehicle_no: Optional[str] = None
+    transporter: Optional[str] = None
+    delivery_challan_no: Optional[str] = None
+    expected_delivery_date: Optional[date] = None
+
+
 
 class ConsignmentItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    po: Optional[str] = None
+    usku_id: str = Field(max_length=64)
     expected_qtt: int = Field(..., gt=0)
     uom: Literal[
         "EA", "PCS", "PAC", "BOX", "CTN", "CS", "DZ", "PAL",
@@ -16,55 +40,63 @@ class ConsignmentItem(BaseModel):
     expiry_date: Optional[date] = None
 
 
-class Shipment(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    vehicle_no: Optional[str] = None
-    transporter: Optional[str] = None
-    delivery_challan_no: Optional[str] = None
-    expected_delivery_date: Optional[date] = None
-    arrival_date: Optional[date] = None
-
 
 class CreateConsignment(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    supplier_id: int
-    warehouse_id: int
+    consignment: Consignment
+    shipment: Shipment| None = None
+    usku_ids: list[ConsignmentItem]
+
+
+
+class UpdateConsignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    consignment_id : PositiveInt
+    supplier_id: PositiveInt
+    warehouse_id: PositiveInt
     tracking_no: Optional[str] = None
-    usku_ids: dict[str, ConsignmentItem]
+    usku_ids: list[ConsignmentItem]
     shipment: Optional[Shipment] = None
 
 
-class ReceivedItem(BaseModel):
+
+
+class ConsignmentInwarding(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    received: int = Field(..., ge=0)
-    rejected: int = Field(..., ge=0)
+    usku_id: str = Field(max_length=64)
+    received: PositiveInt
+    accepted: PositiveInt
+    rejected: PositiveInt
+    qc_notes: str = Field(max_length=500)
+    rejection_remarks: dict[str, PositiveInt]
+    batch_num: str = Field(max_length=256)
+    expiry_date: date
 
     @model_validator(mode="after")
     def validate_quantities(self):
         if self.rejected > self.received:
             raise ValueError("Rejected quantity cannot exceed received quantity")
+
+        if (self.accepted + self.rejected) != self.received:
+            raise ValueError("Accepted & rejected stock is not matching with received stock")
         return self
 
 
-class ReceiveConsignment(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class ConsignmentInwardingPayload(BaseModel):
+    payload: list[ConsignmentInwarding]
 
-    usku_ids: dict[str, ReceivedItem]
 
 
 class GRN(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    consignment_id: PositiveInt
     inspection_status: Literal["passed", "failed", "partial"]
     remarks: Optional[str] = None
     received_by: Optional[str] = None
     approved_by: Optional[str] = None
 
 
-class CompleteConsignment(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    grn: GRN
