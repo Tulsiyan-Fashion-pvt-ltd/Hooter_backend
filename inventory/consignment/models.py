@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, ConfigDict, model_validator, PositiveInt, BeforeValidator
-from typing import Optional, Literal, Annotated
+from typing import Optional, Literal, Annotated, TypedDict
 from datetime import date
 from utils.helper import Model
 
@@ -35,9 +35,7 @@ class ConsignmentItem(BaseModel):
         "EA", "PCS", "PAC", "BOX", "CTN", "CS", "DZ", "PAL",
         "KG", "G", "LBS", "OZ", "TN", "L", "ML", "GAL", "FLOZ",
         "M", "CM", "FT", "M2", "SQM"
-    ] = "EA"
-    batch_num: Optional[str] = None
-    expiry_date: Optional[date] = None
+    ]| None = "EA"
 
 
 
@@ -47,6 +45,31 @@ class CreateConsignment(BaseModel):
     consignment: Consignment
     shipment: Shipment| None = None
     usku_ids: list[ConsignmentItem]
+
+
+
+'''Date range for the table list'''
+DateRange = TypedDict("DateRange", {'from': date, 'to': date})
+
+
+class GetConsignmentsFilters(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    status: Literal['Pending', 'Created', 'Cancelled', 'Inward pending', 'Inward completed'] | None = None
+    arrival_date: DateRange| None = None
+    warehouse_id: int| None
+    supplier_id: int| None
+    created_at: DateRange | None = None
+    updated_at: DateRange | None = None
+
+
+
+class GetConsignments(BaseModel):
+    rows: int| None = Field(le=50, ge=10, default=10)
+    page: int| None = Field(ge=1, default=1)
+    filters: GetConsignmentsFilters| None = None
+    order: Literal['created_at', 'updated_at'] = 'updated_at'
+    sort: Literal['ASC', 'DESC'] = 'DESC'
 
 
 
@@ -98,5 +121,4 @@ class GRN(BaseModel):
     remarks: Optional[str] = None
     received_by: Optional[str] = None
     approved_by: Optional[str] = None
-
 

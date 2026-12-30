@@ -10,7 +10,7 @@ CREATE TABLE consignment (
     supplier_id INT NOT NULL,
     warehouse_id INT NOT NULL,
     po VARCHAR(64),
-    consignment_status ENUM('Pending', 'Created', 'Inward pending', 'Inward completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
+    `status` ENUM('Pending', 'Created', 'Inward pending', 'Inward completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
     tracking_no VARCHAR(64) DEFAULT NULL,
     arrival_date DATE NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

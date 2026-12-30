@@ -19,13 +19,28 @@ async def get_consignment_count():
 @consignments.get("")
 @login_required
 @brand_required
-@consignment_api_access_required
-async def get_consignment():
-    consignment_id = request.args.get("id")
-    condition = request.args.get("type")
+async def get_consignments():
+    try:
+        arguments = models.GetConsignments.model_validate(request.args).model_dump()
+        consignments = await services.get_consignments(current_app.ctx, session.get('brand'), arguments)
+    except ValidationError as e:
+        return jsonify({'status': 'failed', 'message': 'Invalid payload', 'error': e.errors(include_context=False)}), 422
+    except Exception as e:
+        return jsonify({'status': 'failed', 'message': 'Could not fetch the consignments', 'error': e.args[0]}), 500
+    return jsonify(consignments), 200
 
-    response = await services.get_consignment(session.get("brand"), condition, consignment_id)
-    return jsonify(response)
+
+@consignments.get('/<int:consignment_id>')
+@login_required
+@brand_required
+@consignment_api_access_required
+async def get_consignment(consignment_id: int):
+    try:
+        consignment = await services.get_consignment(current_app.ctx, consignment_id)
+    except Exception as e:
+        return jsonify({'status': 'failed', 'message': 'Could not fetch consignment details', 'error': e.args[0]}), 500
+    return jsonify(consignment)
+    
 
 
 @consignments.post("")
@@ -40,9 +55,9 @@ async def create_consignment():
     except ValidationError as e:
         return jsonify({'status': 'failed', 'message': 'Invalid payload in the request', 'error': e.errors(include_context=False)}), 422
     except Exception as e:
-        return jsonify({'status': 'failed', 'message': 'Could not create the consignment', 'error': e.args}), 500
-    else:
-        return jsonify({"status": "success", "message": "Consignment created successfully", "consignment_id": consignment_id}), 200
+        return jsonify({'status': 'failed', 'message': 'Could not create the consignment', 'error': e.args[0]}), 500
+    
+    return jsonify({"status": "success", "message": "Consignment created successfully", "consignment_id": consignment_id}), 200
 
 
 @consignments.put("")

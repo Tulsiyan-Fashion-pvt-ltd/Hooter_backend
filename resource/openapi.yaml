@@ -2604,7 +2604,7 @@ paths:
         default:
           $ref: "#/components/responses/default"
         
-  /inventory/consignment:
+  /inventory/consignments:
     post:
       summary: Create new Consignment
       description: Register a new consignment for product stock.
@@ -2622,71 +2622,17 @@ paths:
             schema:
               type: object
               required:
-                - supplier_id
-                - warehouse_id
+                - consignment
                 - usku_ids
               properties:
-                supplier_id:
-                  type: integer
-                  example: 10
-                warehouse_id:
-                  type: integer
-                  example: 9
-                tracking_no:
-                  type: string
-                  example: "TRK123456"
-                usku_ids:
-                  type: object
-                  additionalProperties:
-                    type: object
-                    required:
-                      - expected_qtt
-                    properties:
-                      po:
-                        type: string
-                        example: "PO123"
-                      expected_qtt:
-                        type: integer
-                        minimum: 1
-                        example: 100
-                      uom:
-                        type: string
-                        default: EA
-                        example: EA
-                      batch_num:
-                        type: string
-                        example: "BATCH001"
-                      expiry_date:
-                        type: string
-                        format: date
-                        example: "2027-12-31"
-                  example:
-                    "3419xxxxxxxxx":
-                      po: "PO123"
-                      expected_qtt: 100
-                      uom: "EA"
-                      batch_num: "BATCH001"
-                      expiry_date: "2027-12-31"
+                consignment:
+                  "$ref": '#/components/schemas/consignment'
                 shipment:
-                  type: object
-                  properties:
-                    vehicle_no:
-                      type: string
-                      example: "HR26AB1234"
-                    transporter:
-                      type: string
-                      example: "ABC Logistics"
-                    delivery_challan_no:
-                      type: string
-                      example: "DC123"
-                    expected_delivery_date:
-                      type: string
-                      format: date
-                      example: "2026-12-25"
-                    arrival_date:
-                      type: string
-                      format: date
-                      example: "2026-12-26"
+                  "$ref": '#/components/schemas/shipment'
+                usku_ids: 
+                  type: array
+                  items:
+                    "$ref": '#/components/schemas/consignment_items'
       responses:
         "200":
           description: Consignment created successfully
@@ -4471,6 +4417,63 @@ components:
         message:
           type: string
           example: no brand found for this user
+    consignment:
+      description: Consignment object
+      type: object
+      required:
+        - warehouse_id
+        - supplier_id
+        - arrival_date
+      properties:
+        warehouse_id: 
+          type: integer
+          example: 9
+        supplier_id: 
+          type: integer
+          example: 2
+        po:
+          type: string
+          example: "4248"
+        arrival_date: 
+          type: string
+          format: date
+          example: "2026-12-27"
+        tracking_no:
+          type: string
+          example: "23472xlkjf8769"
+    shipment:
+      description: Consignment shipment object
+      type: object
+      properties:
+        vehicle_no:
+          type: string
+        transporter:
+          type: string
+        delivery_challan_no:
+          type: string
+        expected_delivery_date:
+          type: string
+    consignment_items:
+      description: Items in the consignment
+      type: object
+      required:
+        - usku_id
+        - expected_qtt
+      properties:
+        usku_id:
+          type: string
+          example: 11477e111ad947af984e9eb652816a41
+        expected_qtt:
+          type: integer
+          example: 1000
+        uom:
+          type: string
+          enum: [
+                  "EA", "PCS", "PAC", "BOX", "CTN", "CS", "DZ", "PAL",
+                  "KG", "G", "LBS", "OZ", "TN", "L", "ML", "GAL", "FLOZ",
+                  "M", "CM", "FT", "M2", "SQM"
+                ]
+
   
   examples:
     login_required:
